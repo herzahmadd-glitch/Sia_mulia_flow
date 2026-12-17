@@ -19,7 +19,7 @@ try {
                              JOIN pg_purchase_orders po ON po.po_id=gr.po_id
                              WHERE gr.status IN ('DITERIMA','DITERIMA_SEBAGIAN')
                              ORDER BY gr.receipt_id DESC")->fetchAll(PDO::FETCH_ASSOC);
-    $employees = $pdo->query("SELECT employee_id, employee_name FROM pg_employees WHERE is_active=1 ORDER BY employee_name")->fetchAll(PDO::FETCH_ASSOC);
+    $employees = $pdo->query("SELECT employee_id, employee_name FROM pg_employees WHERE is_active IS TRUE ORDER BY employee_name")->fetchAll(PDO::FETCH_ASSOC);
     echo json_encode(['success'=>true,'data'=>['invoices'=>$invoices,'receipts'=>$receipts,'employees'=>$employees]]);
 } catch (Throwable $e) {
     http_response_code(500);
