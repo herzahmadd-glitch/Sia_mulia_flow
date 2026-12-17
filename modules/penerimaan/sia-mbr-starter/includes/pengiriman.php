@@ -103,6 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 SELECT no_sj
                 FROM pd_surat_jalan
                 WHERE no_so = ?
+                  AND status <> 'Dibatalkan'
                 LIMIT 1
             ");
 
@@ -129,7 +130,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INNER JOIN pd_barang b
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
-                ORDER BY sod.kode_barang, sod.id_detail
+                GROUP BY sod.kode_barang, b.nama_barang, b.satuan, b.stok, b.harga_standar
+                ORDER BY sod.kode_barang
             ");
 
             $stmtDetail->execute([$noSO]);
@@ -311,7 +313,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INNER JOIN pd_barang b
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
-                ORDER BY sod.kode_barang, sod.id_detail
+                GROUP BY sod.kode_barang, b.nama_barang, b.satuan, b.stok, b.harga_standar
+                ORDER BY sod.kode_barang
             ");
 
             $stmtDetail->execute([$suratJalan['no_so']]);
@@ -549,6 +552,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             kembaliPengiriman();
         }
 
+        // ------------------------------------------
+        // 4. MEMBATALKAN SURAT JALAN
+        // ------------------------------------------
+        if ($aksi === 'batalkan_surat_jalan') {
+            $noSJ = trim($_POST['no_sj'] ?? '');
+            if ($noSJ === '') {
+                throw new Exception('Nomor Surat Jalan tidak ditemukan.');
+            }
+
+            $pdo->beginTransaction();
+            $stmtBatal = $pdo->prepare("
+                SELECT no_sj, no_so, status
+                FROM pd_surat_jalan
+                WHERE no_sj = ?
+                FOR UPDATE
+            ");
+            $stmtBatal->execute([$noSJ]);
+            $suratJalan = $stmtBatal->fetch(PDO::FETCH_ASSOC);
+
+            if (!$suratJalan) {
+                throw new Exception('Surat Jalan tidak ditemukan.');
+            }
+            if ($suratJalan['status'] !== 'Siap kirim') {
+                throw new Exception('Hanya Surat Jalan berstatus Siap kirim yang dapat dibatalkan. Barang yang sudah dikirim tidak dapat dibatalkan dari menu ini.');
+            }
+
+            $stmtUpdateBatal = $pdo->prepare("
+                UPDATE pd_surat_jalan
+                SET status = 'Dibatalkan'
+                WHERE no_sj = ? AND status = 'Siap kirim'
+            ");
+            $stmtUpdateBatal->execute([$noSJ]);
+            if ($stmtUpdateBatal->rowCount() !== 1) {
+                throw new Exception('Pembatalan Surat Jalan gagal diproses.');
+            }
+
+            $pdo->commit();
+            popupPengiriman(
+                'success',
+                'Surat Jalan dibatalkan',
+                'Surat Jalan ' . $noSJ . ' dibatalkan. Reservasi stok dilepas dan Sales Order dapat dibuatkan Surat Jalan baru.',
+                'Kembali ke Daftar'
+            );
+            kembaliPengiriman();
+        }
+
         throw new Exception('Aksi pengiriman tidak dikenali.');
 
     } catch (PDOException $ex) {
@@ -626,6 +675,7 @@ $daftarSO = $pdo->query("
           SELECT 1
           FROM pd_surat_jalan sj
           WHERE sj.no_so = so.no_so
+            AND sj.status <> 'Dibatalkan'
       )
     ORDER BY so.tanggal DESC, so.no_so DESC
 ")->fetchAll(PDO::FETCH_ASSOC);
@@ -1400,6 +1450,21 @@ tr:hover td {
 
                                             </form>
 
+                                            <form
+                                                method="POST"
+                                                class="action-form"
+                                                data-popup-confirm
+                                                data-popup-title="Batalkan Surat Jalan?"
+                                                data-popup-message="Surat Jalan akan dibatalkan dan reservasi stok dilepas. Tindakan ini hanya tersedia sebelum barang dikirim."
+                                                data-popup-primary="Ya, Batalkan"
+                                                data-popup-secondary="Kembali"
+                                            >
+                                                <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_pengiriman']) ?>">
+                                                <input type="hidden" name="aksi" value="batalkan_surat_jalan">
+                                                <input type="hidden" name="no_sj" value="<?= e($item['no_sj']) ?>">
+                                                <button type="submit" class="button button-red">Batalkan</button>
+                                            </form>
+
                                         <?php elseif ($item['status'] === 'Dikirim'): ?>
 
                                             <form
@@ -1432,11 +1497,13 @@ tr:hover td {
 
                                             </form>
 
+                                        <?php elseif ($item['status'] === 'Diterima'): ?>
+
+                                            <span class="status status-Diterima">Selesai</span>
+
                                         <?php else: ?>
 
-                                            <span class="status status-Diterima">
-                                                Selesai
-                                            </span>
+                                            <span class="status status-Dibatalkan">Dibatalkan</span>
 
                                         <?php endif; ?>
 
