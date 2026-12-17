@@ -52,7 +52,7 @@ function siaAmbilPemetaanPersediaan(PDO $pdo, string $kodePd): ?array {
                         FROM ak_pemetaan_persediaan m
                         JOIN pd_barang p ON p.kode_barang=m.kode_barang_pd
                         JOIN pr_barang_jadi r ON r.id_barang=m.id_barang_pr
-                        WHERE m.kode_barang_pd=? AND m.aktif=1 LIMIT 1");
+                        WHERE m.kode_barang_pd=? AND m.aktif IS TRUE LIMIT 1");
     $q->execute([$kodePd]);
     $row = $q->fetch(PDO::FETCH_ASSOC);
     return $row ?: null;
