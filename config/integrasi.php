@@ -7,7 +7,9 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
     array $komponen, int $idUser, ?string $keterangan = null, ?string $refBank = null): int {
     $kode = strtoupper(trim($kode));
     $referensi = trim($referensi);
-    if ($kode === '' || $referensi === '' || !$komponen) {
+    $tanggalObj = DateTimeImmutable::createFromFormat('!Y-m-d', $tanggal);
+    if ($kode === '' || $referensi === '' || !$komponen ||
+        !$tanggalObj || $tanggalObj->format('Y-m-d') !== $tanggal) {
         throw new InvalidArgumentException('Data integrasi tidak lengkap.');
     }
     $json = json_encode(array_values($komponen), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
@@ -19,6 +21,7 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
         RETURNING id_persetujuan_integrasi");
     $ins->execute([$kode,$referensi,$tanggal,$keterangan,$refBank,$json,$idUser ?: null]);
     $id = (int)($ins->fetchColumn() ?: 0);
+    $isNew = $id > 0;
     if ($id <= 0) {
         $cek = $pdo->prepare("SELECT id_persetujuan_integrasi FROM ak_persetujuan_integrasi
             WHERE kode_peristiwa=? AND no_referensi=? LIMIT 1");
@@ -28,12 +31,15 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
     if ($id <= 0) throw new RuntimeException('ID antrean persetujuan integrasi tidak berhasil dibuat.');
 
 
-    // Beri notifikasi hanya kepada Manajer Keuangan & Akuntansi aktif.
+    // Notifikasi hanya dikirim saat antrean benar-benar baru dibuat.
+    // Pengiriman ulang dokumen yang sama tidak membanjiri manajer.
+    if ($isNew) {
     $notif = $pdo->prepare("INSERT INTO ak_notifikasi (id_user_penerima,judul,pesan,jenis,no_referensi)
         SELECT p.id_user,'Persetujuan integrasi menunggu',?, 'Peringatan', ?
         FROM ak_pengguna p JOIN ak_role r ON r.id_role=p.id_role
         WHERE p.status_aktif=1 AND (r.nama_role LIKE '%Manajer Keuangan%' OR LOWER(p.username) IN ('manager','admin'))");
     $notif->execute(["Dokumen {$kode} / {$referensi} menunggu persetujuan manajer sebelum dijurnal.",$referensi]);
+    }
     return $id;
 }
 
