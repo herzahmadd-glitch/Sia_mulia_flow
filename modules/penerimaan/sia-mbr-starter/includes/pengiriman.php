@@ -150,17 +150,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // mengizinkan FOR UPDATE pada SELECT yang memakai fungsi agregat.
             // Urutan kode yang konsisten mengurangi risiko deadlock lintas transaksi.
             $stmtLockBarang = $pdo->prepare("
-                SELECT kode_barang
+                SELECT kode_barang, stok
                 FROM pd_barang
                 WHERE kode_barang = ?
                 FOR UPDATE
             ");
-            foreach ($detailBarang as $barangLock) {
+            foreach ($detailBarang as &$barangLock) {
                 $stmtLockBarang->execute([$barangLock['kode_barang']]);
-                if (!$stmtLockBarang->fetchColumn()) {
+                $stokTerkunci = $stmtLockBarang->fetch(PDO::FETCH_ASSOC);
+                if (!$stokTerkunci) {
                     throw new Exception('Data stok barang tidak ditemukan: ' . $barangLock['kode_barang']);
                 }
+                // Gunakan saldo terbaru setelah lock diperoleh, bukan snapshot sebelum menunggu lock.
+                $barangLock['stok'] = (float)$stokTerkunci['stok'];
             }
+            unset($barangLock);
 
             if (count($detailBarang) === 0) {
                 throw new Exception('Sales Order belum memiliki detail pd_barang.');
@@ -328,17 +332,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // mengizinkan FOR UPDATE pada SELECT yang memakai fungsi agregat.
             // Urutan kode yang konsisten mengurangi risiko deadlock lintas transaksi.
             $stmtLockBarang = $pdo->prepare("
-                SELECT kode_barang
+                SELECT kode_barang, stok
                 FROM pd_barang
                 WHERE kode_barang = ?
                 FOR UPDATE
             ");
-            foreach ($detailBarang as $barangLock) {
+            foreach ($detailBarang as &$barangLock) {
                 $stmtLockBarang->execute([$barangLock['kode_barang']]);
-                if (!$stmtLockBarang->fetchColumn()) {
+                $stokTerkunci = $stmtLockBarang->fetch(PDO::FETCH_ASSOC);
+                if (!$stokTerkunci) {
                     throw new Exception('Data stok barang tidak ditemukan: ' . $barangLock['kode_barang']);
                 }
+                // Gunakan saldo terbaru setelah lock diperoleh, bukan snapshot sebelum menunggu lock.
+                $barangLock['stok'] = (float)$stokTerkunci['stok'];
             }
+            unset($barangLock);
 
             if (count($detailBarang) === 0) {
                 throw new Exception('Detail barang pesanan tidak ditemukan.');
