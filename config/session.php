@@ -53,7 +53,7 @@ if (!function_exists('sia_register_mysql_session_handler')) {
             public function close(): bool { return true; }
 
             public function read(string $id): string|false {
-                $st = $this->pdo->prepare('SELECT encode(data, 'base64') AS data FROM public.sia_sessions WHERE id = ? LIMIT 1');
+                $st = $this->pdo->prepare("SELECT encode(data, 'base64') AS data FROM public.sia_sessions WHERE id = ? LIMIT 1");
                 $st->execute([$id]);
                 $row = $st->fetch();
                 if (!$row) {
