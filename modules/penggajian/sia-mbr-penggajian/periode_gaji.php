@@ -24,30 +24,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['simpan_periode'])) {
         $err_msg = 'Tanggal mulai tidak boleh setelah tanggal akhir.';
     } else {
         // Cek duplikat: (bulan + tahun) ATAU kode_periode
-        $stmtCek = mysqli_prepare(
-            $conn,
-            "SELECT 1 FROM pay_periode_gaji WHERE (bulan = ? AND tahun = ?) OR kode_periode = ? LIMIT 1"
+        $resCek = val(
+            "SELECT 1 FROM pay_periode_gaji WHERE (bulan = ? AND tahun = ?) OR kode_periode = ? LIMIT 1",
+            [$bln, $thn, $kd]
         );
-        mysqli_stmt_bind_param($stmtCek, 'iis', $bln, $thn, $kd);
-        mysqli_stmt_execute($stmtCek);
-        $resCek = mysqli_stmt_get_result($stmtCek);
 
-        if ($resCek && mysqli_num_rows($resCek) > 0) {
+        if ($resCek) {
             $err_msg = 'Periode ' . namaBulan($bln) . ' ' . $thn . ' (atau kode ' . $kd . ') sudah ada.';
         } else {
-            $stmtIns = mysqli_prepare(
-                $conn,
+            q(
                 "INSERT INTO pay_periode_gaji (kode_periode, bulan, tahun, tanggal_mulai, tanggal_akhir, tanggal_bayar, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)"
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [$kd, $bln, $thn, $tm, $ta, $tb, $st]
             );
-            mysqli_stmt_bind_param($stmtIns, 'siissss', $kd, $bln, $thn, $tm, $ta, $tb, $st);
-
-            if (mysqli_stmt_execute($stmtIns)) {
-                setFlash("Periode gaji baru berhasil disimpan.");
-                header("Location: periode_gaji.php");
-                exit;
-            }
-            $err_msg = 'Gagal menyimpan: ' . mysqli_error($conn);
+            setFlash("Periode gaji baru berhasil disimpan.");
+            header("Location: periode_gaji.php");
+            exit;
         }
     }
 }
@@ -94,8 +86,7 @@ include 'includes/header.php';
                     </thead>
                     <tbody>
                     <?php
-                    $qp = mysqli_query(
-                        $conn,
+                    $qp = rows(
                         "SELECT p.*,
                             (SELECT COUNT(*) FROM pay_detail_gaji dt
                                JOIN pay_daftar_gaji d ON dt.id_daftar_gaji = d.id_daftar_gaji
@@ -103,7 +94,7 @@ include 'includes/header.php';
                          FROM pay_periode_gaji p
                          ORDER BY p.tahun DESC, p.bulan DESC"
                     );
-                    while ($qp && ($r = mysqli_fetch_assoc($qp))):
+                    foreach ($qp as $r):
                         $tgl_akhir = $r['tanggal_akhir'] ?? ($r['tanggal_selesai'] ?? null);
                         $id_p = (int)($r['id_periode'] ?? 0);
                     ?>
@@ -125,7 +116,7 @@ include 'includes/header.php';
                                 </a>
                             </td>
                         </tr>
-                    <?php endwhile; ?>
+                    <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
