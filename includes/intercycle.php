@@ -70,7 +70,9 @@ if (!function_exists('siaPostEvent')) {
         $id = siaAjukanIntegrasi($pdo, $code, $reference, $date, $components, $idUser, $description, $bankReference);
         return ['id_persetujuan' => $id, 'no_jurnal' => null, 'status' => 'Menunggu'];
     }
+}
 
+if (!function_exists('siaPostPurchaseInvoice')) {
     function siaPostPurchaseInvoice(PDO $pdo, int $invoiceId): array
     {
         $q = $pdo->prepare(
@@ -88,7 +90,9 @@ if (!function_exists('siaPostEvent')) {
             ['k' => 'total', 'n' => (float)$r['total_amount']],
         ], null, 'Pengakuan utang pemasok ' . $r['invoice_number']);
     }
+}
 
+if (!function_exists('siaPostSupplierPayment')) {
     function siaPostSupplierPayment(PDO $pdo, int $paymentId): array
     {
         $q = $pdo->prepare(
