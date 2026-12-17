@@ -76,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Sinkronkan stok barang jadi ke modul Pendapatan agar tersedia
                 // pada validasi stok Sales Order dan proses pengiriman.
                 $mapQ = $pdo->prepare("SELECT id_tujuan, faktor_konversi FROM sia_pemetaan_persediaan
-                    WHERE jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND id_sumber=? AND aktif=1");
+                    WHERE jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND id_sumber=? AND aktif IS TRUE");
                 $mapQ->execute([$pbj['id_barang']]);
                 $map = $mapQ->fetch(PDO::FETCH_ASSOC);
                 if ($map) {
