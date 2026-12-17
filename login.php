@@ -135,7 +135,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $roleName = strtolower((string)($account['nama_role'] ?? ''));
             $cycleAccess = array_map('trim', explode(',', strtolower((string)$account['siklus_akses'])));
             $isFullCycleAdmin = in_array('semua', $cycleAccess, true) || in_array('*', $cycleAccess, true);
-            $payrollRole = (strpos($roleName, 'manajer') !== false || $isFullCycleAdmin) ? 'manajer' : 'staf';
+            // Akses ke seluruh siklus bukan berarti kewenangan transaksi payroll.
+            // Hanya role Manajer yang boleh menyetujui; role HRD/staf tetap staf.
+            // Administrator Sistem (role 16) tidak diberi hak transaksi payroll.
+            $payrollRole = (strpos($roleName, 'manajer') !== false)
+                ? 'manajer'
+                : ((strpos($roleName, 'staff') !== false || strpos($roleName, 'staf') !== false)
+                    ? 'staf'
+                    : 'none');
             $_SESSION['user'] = [
                 'id_user'      => (int)$account['id_user'],
                 'username'     => $account['username'],
