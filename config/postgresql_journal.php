@@ -3,6 +3,11 @@
  * Mesin jurnal otomatis PostgreSQL untuk persetujuan integrasi.
  * Dipanggil di dalam transaksi PDO yang sudah dibuka oleh halaman persetujuan.
  */
+function siaPgFlag($value): bool
+{
+    return in_array(strtolower(trim((string)$value)), ['1', 't', 'true', 'yes', 'on'], true);
+}
+
 function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, int $userId): string
 {
     $code = (string)($item['kode_peristiwa'] ?? '');
@@ -16,24 +21,35 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
         FROM ak_sumber_peristiwa WHERE kode_peristiwa=? LIMIT 1");
     $source->execute([$code]);
     $event = $source->fetch(PDO::FETCH_ASSOC);
-    if (!$event || !in_array($event['status_aktif'], [1,'1',true,'t','true'], true)) {
+    if (!$event || !siaPgFlag($event['status_aktif'] ?? false)) {
         throw new RuntimeException('Kode peristiwa tidak ditemukan atau sedang nonaktif.');
     }
 
-    $period = substr($date, 0, 7);
-    if (!preg_match('/^\d{4}-\d{2}$/', $period)) {
+    $dateObject = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    if (!$dateObject || $dateObject->format('Y-m-d') !== $date) {
         throw new RuntimeException('Tanggal transaksi tidak valid.');
     }
+    $period = $dateObject->format('Y-m');
+
+    // Serialisasi pembuatan/penguncian periode, termasuk saat baris periode belum ada.
+    $periodLock = $pdo->prepare('SELECT pg_advisory_xact_lock(20261218, hashtext(?))');
+    $periodLock->execute([$period]);
     $periodRow = $pdo->prepare("SELECT status FROM ak_periode_akuntansi WHERE periode=? FOR UPDATE");
     $periodRow->execute([$period]);
     $periodStatus = $periodRow->fetchColumn();
     if ($periodStatus === false) {
+        $start = $dateObject->modify('first day of this month')->format('Y-m-d');
+        $end = $dateObject->modify('last day of this month')->format('Y-m-d');
         $bounds = $pdo->prepare("INSERT INTO ak_periode_akuntansi
             (periode,tgl_mulai,tgl_selesai,status)
-            VALUES (?,?::date,?::date,'Terbuka') ON CONFLICT (periode) DO NOTHING");
-        $bounds->execute([$period, $period.'-01', date('Y-m-t', strtotime($date))]);
+            SELECT ?,?::date,?::date,'Terbuka'
+            WHERE NOT EXISTS (SELECT 1 FROM ak_periode_akuntansi WHERE periode=?)");
+        $bounds->execute([$period, $start, $end, $period]);
         $periodRow->execute([$period]);
         $periodStatus = $periodRow->fetchColumn();
+    }
+    if ($periodStatus === false) {
+        throw new RuntimeException('Periode akuntansi gagal disiapkan.');
     }
     if ($periodStatus !== 'Terbuka') {
         throw new RuntimeException('Periode akuntansi '.$period.' sudah dikunci.');
@@ -55,17 +71,11 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
         ];
     }
 
-    $rules = $pdo->prepare("SELECT r.urutan,r.kode_akun,r.posisi,r.komponen,r.akun_dinamis,
-            r.keterangan_baris,k.tipe,k.status_aktif
-        FROM ak_aturan_jurnal r
-        LEFT JOIN ak_akun k ON k.kode_akun =
-            CASE WHEN r.akun_dinamis=1 THEN COALESCE(
-                (SELECT NULLIF(x->>'akun','') FROM jsonb_array_elements(?::jsonb) x
-                 WHERE x->>'k'=r.komponen LIMIT 1), r.kode_akun)
-            ELSE r.kode_akun END
-        WHERE r.kode_peristiwa=?
-        ORDER BY r.urutan");
-    $rules->execute([json_encode($components, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $code]);
+    // Ambil template saja; akun dinamis divalidasi sesudah komponen dibaca.
+    // Hindari membandingkan kolom BOOLEAN PostgreSQL dengan integer (=1).
+    $rules = $pdo->prepare("SELECT urutan,kode_akun,posisi,komponen,akun_dinamis,keterangan_baris
+        FROM ak_aturan_jurnal WHERE kode_peristiwa=? ORDER BY urutan");
+    $rules->execute([$code]);
     $ruleRows = $rules->fetchAll(PDO::FETCH_ASSOC);
     if (count($ruleRows) < 2) {
         throw new RuntimeException('Aturan jurnal untuk '.$code.' belum lengkap.');
@@ -77,13 +87,13 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
         $key = (string)$rule['komponen'];
         if (!isset($componentMap[$key]) || $componentMap[$key]['nilai'] <= 0) continue;
         $amount = $componentMap[$key]['nilai'];
-        $account = ((int)$rule['akun_dinamis'] === 1 && $componentMap[$key]['akun'])
+        $account = (siaPgFlag($rule['akun_dinamis']) && $componentMap[$key]['akun'])
             ? $componentMap[$key]['akun'] : (string)$rule['kode_akun'];
         $accountCheck = $pdo->prepare("SELECT tipe,status_aktif FROM ak_akun WHERE kode_akun=?");
         $accountCheck->execute([$account]);
         $accountRow = $accountCheck->fetch(PDO::FETCH_ASSOC);
         if (!$accountRow || $accountRow['tipe'] !== 'Detail' ||
-            !in_array($accountRow['status_aktif'], [1,'1',true,'t','true'], true)) {
+            !siaPgFlag($accountRow['status_aktif'] ?? false)) {
             throw new RuntimeException('Akun '.$account.' tidak ditemukan, nonaktif, atau bukan akun Detail.');
         }
         $isDebit = $rule['posisi'] === 'Debit';
