@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $pdo->prepare("
             INSERT INTO pr_penerimaan_barang_jadi (no_pbj, tanggal, no_perintah, id_barang, qty_diterima, status_persetujuan)
-            VALUES (:pbj, CURDATE(), :prd, :brg, :qty, 'Menunggu')
+            VALUES (:pbj, CURRENT_DATE, :prd, :brg, :qty, 'Menunggu')
         ")->execute([
             ':pbj' => $noPbj,
             ':prd' => $noPerintah,
