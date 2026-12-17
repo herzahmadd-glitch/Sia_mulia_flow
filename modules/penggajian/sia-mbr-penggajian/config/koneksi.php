@@ -56,18 +56,17 @@ function pengguna() {
     $peran = ($username === 'manager' || strpos($role, 'manajer') !== false) ? 'manajer' : 'staf';
     return array_merge($u, ['peran' => $peran]);
 }
-function isStaf()    {
+function payrollFullAccess(): bool {
+    $akses = array_map('trim', explode(',', strtolower((string)($_SESSION['sia_user']['siklus_akses'] ?? ''))));
+    return in_array('semua', $akses, true) || in_array('*', $akses, true);
+}
+function isStaf() {
     $u = pengguna() ?? [];
-    // Administrator terpadu memiliki hak lintas peran, termasuk input payroll.
-    return ($u['peran'] ?? '') === 'staf' || strtolower((string)($u['username'] ?? ($_SESSION['sia_user']['username'] ?? ''))) === 'admin';
+    return ($u['peran'] ?? '') === 'staf' || payrollFullAccess();
 }
 function isManajer() {
     $u = pengguna() ?? [];
-    // Admin terpadu memiliki hak lintas peran, termasuk persetujuan payroll.
-    // Username diperiksa dari kedua sumber sesi agar konsisten dengan guard utama.
-    $username = strtolower((string)($u['username'] ?? ($_SESSION['sia_user']['username'] ?? '')));
-    $role = strtolower((string)($u['peran'] ?? ($_SESSION['sia_user']['role'] ?? '')));
-    return $role === 'manajer' || $username === 'admin';
+    return ($u['peran'] ?? '') === 'manajer' || payrollFullAccess();
 }
 function csrf() {
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
