@@ -97,8 +97,8 @@ include 'includes/header.php';
                     <tbody>
                     <?php
                     $qa = q("SELECT a.*, k.NIK, k.nama FROM pay_absensi a JOIN pay_karyawan k USING(id_karyawan) WHERE a.tanggal BETWEEN ? AND ? ORDER BY a.tanggal DESC, a.id_absensi DESC", $rentang);
-                    <?php $dataAbsensi = $qa ? $qa->fetchAll(PDO::FETCH_ASSOC) : []; ?>
-                    <?php if ($dataAbsensi): foreach ($dataAbsensi as $r): ?>
+                    $dataAbsensi = $qa ? $qa->fetchAll(PDO::FETCH_ASSOC) : [];
+                    if ($dataAbsensi): foreach ($dataAbsensi as $r): ?>
                         <tr>
                             <td class="fw-bold"><?= htmlspecialchars($r['NIK']) ?></td>
                             <td><?= htmlspecialchars($r['nama']) ?></td>
