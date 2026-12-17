@@ -128,6 +128,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("UPDATE pr_perintah_produksi SET status_produksi = 'Selesai' WHERE no_perintah = :prd")
                 ->execute([':prd' => $noPerintah]);
 
+            // Pastikan setiap PBJ yang disetujui sudah memiliki pemetaan aktif
+            // dan mutasi masuk Pendapatan sebelum HPP produksi difinalisasi.
+            // Jangan biarkan HPP berstatus selesai sementara kartu stok lintas siklus tertinggal.
+            $approvedPbjQ = $pdo->prepare("SELECT COUNT(*) FROM pr_penerimaan_barang_jadi
+                WHERE no_perintah=? AND status_persetujuan='Disetujui'");
+            $approvedPbjQ->execute([$noPerintah]);
+            $approvedPbjCount = (int)$approvedPbjQ->fetchColumn();
+
+            $syncedPbjQ = $pdo->prepare("SELECT COUNT(DISTINCT p.no_pbj)
+                FROM pr_penerimaan_barang_jadi p
+                INNER JOIN sia_pemetaan_persediaan m
+                    ON m.jenis_integrasi='PRODUKSI_KE_PENDAPATAN'
+                   AND m.id_sumber=p.id_barang AND m.aktif IS TRUE
+                INNER JOIN pd_mutasi_persediaan pm
+                    ON pm.kode_barang=m.id_tujuan
+                   AND pm.jenis_mutasi='MASUK_PRODUKSI'
+                   AND pm.referensi_sumber=p.no_pbj
+                WHERE p.no_perintah=? AND p.status_persetujuan='Disetujui'");
+            $syncedPbjQ->execute([$noPerintah]);
+            $syncedPbjCount = (int)$syncedPbjQ->fetchColumn();
+
+            if ($approvedPbjCount <= 0 || $syncedPbjCount !== $approvedPbjCount) {
+                throw new RuntimeException('HPP belum dapat difinalisasi: ada PBJ disetujui yang belum tersinkron ke kartu Persediaan Pendapatan. Periksa pemetaan dan mutasi PBJ.');
+            }
+
             // Perbarui nilai penerimaan barang jadi di kartu persediaan Pendapatan
             // menggunakan HPP final (bukan harga standar sementara yang mungkin dipakai
             // saat PBJ disetujui sebelum proses kalkulasi HPP selesai).
