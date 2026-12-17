@@ -35,7 +35,7 @@ function bomUsedCount(PDO $pdo, int $idBom): int
 /** Nonaktifkan versi aktif lain milik produk yang sama; kembalikan jumlah yang dinonaktifkan. */
 function bomDeactivateOthers(PDO $pdo, int $idBom, string $idBarang): int
 {
-    $s = $pdo->prepare('UPDATE pr_bom SET status_aktif = 0 WHERE id_barang = :b AND id_bom <> :i AND status_aktif = 1');
+    $s = $pdo->prepare('UPDATE pr_bom SET status_aktif IS FALSE WHERE id_barang = :b AND id_bom <> :i AND status_aktif IS TRUE');
     $s->execute([':b' => $idBarang, ':i' => $idBom]);
     return $s->rowCount();
 }
@@ -261,10 +261,10 @@ try {
 
     if ($action === 'list') {
         $stats['total'] = (int) $pdo->query('SELECT COUNT(*) FROM pr_bom')->fetchColumn();
-        $stats['aktif'] = (int) $pdo->query('SELECT COUNT(*) FROM pr_bom WHERE status_aktif = 1')->fetchColumn();
+        $stats['aktif'] = (int) $pdo->query('SELECT COUNT(*) FROM pr_bom WHERE status_aktif IS TRUE')->fetchColumn();
         $stats['tanpa_bom'] = (int) $pdo->query(
-            'SELECT COUNT(*) FROM pr_barang_jadi bj WHERE bj.status_aktif = 1
-             AND NOT EXISTS (SELECT 1 FROM pr_bom b WHERE b.id_barang = bj.id_barang AND b.status_aktif = 1)'
+            'SELECT COUNT(*) FROM pr_barang_jadi bj WHERE bj.status_aktif IS TRUE
+             AND NOT EXISTS (SELECT 1 FROM pr_bom b WHERE b.id_barang = bj.id_barang AND b.status_aktif IS TRUE)'
         )->fetchColumn();
 
         $like = '%' . $search . '%';
@@ -277,7 +277,7 @@ try {
                     (SELECT COUNT(*) FROM pr_perintah_produksi p WHERE p.id_bom = b.id_bom) AS dipakai
              FROM pr_bom b JOIN pr_barang_jadi bj ON bj.id_barang = b.id_barang
              WHERE (:q1 = '%%' OR bj.nama_produk LIKE :q2 OR b.versi LIKE :q3 OR bj.id_barang LIKE :q4)
-               AND (:s1 = '' OR (:s2 = 'aktif' AND b.status_aktif = 1) OR (:s3 = 'nonaktif' AND b.status_aktif = 0))
+               AND (:s1 = '' OR (:s2 = 'aktif' AND b.status_aktif IS TRUE) OR (:s3 = 'nonaktif' AND b.status_aktif IS FALSE))
              ORDER BY bj.nama_produk ASC, b.tanggal_berlaku DESC, b.versi DESC"
         );
         $st->execute([':q1' => $like, ':q2' => $like, ':q3' => $like, ':q4' => $like,
@@ -319,7 +319,7 @@ try {
 
     if (in_array($action, ['add', 'edit'], true)) {
         $products = $pdo->query('SELECT id_barang, nama_produk, varian, status_aktif FROM pr_barang_jadi ORDER BY nama_produk')->fetchAll();
-        $materials = $pdo->query('SELECT id_bahan, nama_bahan, satuan, harga_rata_rata FROM pr_bahan_baku WHERE status_aktif = 1 ORDER BY nama_bahan')->fetchAll();
+        $materials = $pdo->query('SELECT id_bahan, nama_bahan, satuan, harga_rata_rata FROM pr_bahan_baku WHERE status_aktif IS TRUE ORDER BY nama_bahan')->fetchAll();
 
         if ($form === null) {
             if ($action === 'edit' && $bomRow) {
