@@ -325,7 +325,7 @@ if ($jenis === 'Laporan Piutang & Aging') {
             (
                 i.nilai - COALESCE(SUM(ap.jumlah_alokasi), 0)
             ) AS sisa_piutang,
-            DATEDIFF(CURDATE(), i.jatuh_tempo) AS umur_hari
+            (CURRENT_DATE - i.jatuh_tempo) AS umur_hari
         FROM pd_invoice i
         LEFT JOIN pd_pelanggan p
             ON p.kode_pelanggan = i.kode_pelanggan
