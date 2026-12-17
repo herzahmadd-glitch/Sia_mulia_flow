@@ -15,50 +15,72 @@ function e($value) {
 // TAMBAH BARANG
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['tambah'])) {
     try {
+        $kode = trim((string)($_POST['kode_barang'] ?? ''));
+        $nama = trim((string)($_POST['nama_barang'] ?? ''));
+        $satuan = trim((string)($_POST['satuan'] ?? ''));
+        $harga = $_POST['harga_standar'] ?? null;
+        $stokAwal = $_POST['stok'] ?? null;
+
+        if ($kode === '' || $nama === '' || $satuan === '' ||
+            !is_numeric($harga) || (float)$harga < 0 ||
+            !is_numeric($stokAwal) || (float)$stokAwal < 0) {
+            throw new RuntimeException('Lengkapi data barang dengan harga dan stok awal yang valid.');
+        }
+
+        $pdo->beginTransaction();
         $stmt = $pdo->prepare("
             INSERT INTO pd_barang
             (kode_barang, nama_barang, satuan, harga_standar, stok)
             VALUES (?, ?, ?, ?, ?)
         ");
+        $stmt->execute([$kode, $nama, $satuan, $harga, $stokAwal]);
 
-        $stmt->execute([
-            trim($_POST['kode_barang']),
-            trim($_POST['nama_barang']),
-            trim($_POST['satuan']),
-            $_POST['harga_standar'],
-            $_POST['stok']
-        ]);
+        // Saldo awal wajib masuk kartu mutasi agar stok master dan ledger selaras.
+        if ((float)$stokAwal > 0) {
+            $refSaldoAwal = 'SALDO-AWAL-' . $kode;
+            $mutasiAwal = $pdo->prepare("
+                INSERT INTO pd_mutasi_persediaan
+                    (kode_barang, tanggal, jenis_mutasi, referensi_sumber, kuantitas, harga_satuan, nilai_mutasi)
+                VALUES (?, CURRENT_TIMESTAMP, 'PENYESUAIAN', ?, ?, ?, ROUND(? * ?, 2))
+            ");
+            $mutasiAwal->execute([$kode, $refSaldoAwal, $stokAwal, $harga, $stokAwal, $harga]);
+        }
 
+        $pdo->commit();
         header('Location: barang.php?pesan=tambah');
         exit;
-    } catch (PDOException $ex) {
-        $error = 'Gagal menambah pd_barang. Pastikan kode barang belum digunakan.';
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        $error = 'Gagal menambah barang: ' . $ex->getMessage();
     }
 }
 
-// EDIT BARANG
+// EDIT BARANG: stok tidak boleh diubah langsung dari master.
+// Perubahan saldo harus melalui transaksi/mutasi persediaan.
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['edit'])) {
     try {
+        $harga = $_POST['harga_standar'] ?? null;
+        if (!is_numeric($harga) || (float)$harga < 0) {
+            throw new RuntimeException('Harga standar harus berupa angka nol atau lebih.');
+        }
+
         $stmt = $pdo->prepare("
             UPDATE pd_barang SET
-            nama_barang = ?,
-            satuan = ?,
-            harga_standar = ?,
-            stok = ?
+                nama_barang = ?,
+                satuan = ?,
+                harga_standar = ?
             WHERE kode_barang = ?
         ");
-
         $stmt->execute([
-            trim($_POST['nama_barang']),
-            trim($_POST['satuan']),
-            $_POST['harga_standar'],
-            $_POST['stok'],
-            trim($_POST['kode_barang'])
+            trim((string)($_POST['nama_barang'] ?? '')),
+            trim((string)($_POST['satuan'] ?? '')),
+            $harga,
+            trim((string)($_POST['kode_barang'] ?? ''))
         ]);
 
         header('Location: barang.php?pesan=edit');
         exit;
-    } catch (PDOException $ex) {
+    } catch (Throwable $ex) {
         $error = 'Gagal mengedit barang: ' . $ex->getMessage();
     }
 }
@@ -293,16 +315,25 @@ tr:nth-child(even) {
     required>
 </div>
 
+<?php if (!$editBarang): ?>
 <div>
-<label>Stok</label>
+<label>Stok Awal</label>
 <input
     type="number"
     name="stok"
     min="0"
     step="0.001"
-    value="<?= e($editBarang['stok'] ?? '0') ?>"
+    value="0"
     required>
+<small>Stok awal otomatis dicatat ke kartu mutasi persediaan.</small>
 </div>
+<?php else: ?>
+<div>
+<label>Stok Saat Ini</label>
+<input type="text" value="<?= e($editBarang['stok']) ?>" readonly>
+<small>Saldo stok tidak dapat diubah dari master barang. Gunakan transaksi persediaan agar kartu mutasi tetap sesuai.</small>
+</div>
+<?php endif; ?>
 
 </div>
 
