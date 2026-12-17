@@ -24,7 +24,7 @@ function getPurchaseRequesterId(PDO $pdo, array $activeUser): int {
         $byUser = $pdo->prepare("SELECT e.employee_id
             FROM pg_users u
             JOIN pg_employees e ON e.employee_id = u.employee_id
-            WHERE u.username = ? AND u.is_active = 1 AND e.is_active = 1
+            WHERE u.username = ? AND u.is_active IS TRUE AND e.is_active IS TRUE
             LIMIT 1");
         $byUser->execute([$username]);
         $employeeId = (int)$byUser->fetchColumn();
@@ -34,7 +34,7 @@ function getPurchaseRequesterId(PDO $pdo, array $activeUser): int {
     $name = trim((string)($activeUser['nama_lengkap'] ?? 'Produksi / PPIC'));
     if ($name === '') $name = 'Produksi / PPIC';
 
-    $byName = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_name = ? AND is_active = 1 ORDER BY employee_id LIMIT 1');
+    $byName = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_name = ? AND is_active IS TRUE ORDER BY employee_id LIMIT 1');
     $byName->execute([$name]);
     $employeeId = (int)$byName->fetchColumn();
     if ($employeeId > 0) return $employeeId;
@@ -43,7 +43,7 @@ function getPurchaseRequesterId(PDO $pdo, array $activeUser): int {
     $employeeCode = 'PROD-USER-' . str_pad((string)$userId, 6, '0', STR_PAD_LEFT);
     $create = $pdo->prepare("INSERT INTO pg_employees (employee_code, employee_name, position_name, is_active)
         VALUES (?, ?, 'Produksi / PPIC', 1)
-        ON DUPLICATE KEY UPDATE employee_name = VALUES(employee_name), is_active = 1");
+        ON CONFLICT (employee_code) DO UPDATE SET employee_name = EXCLUDED.employee_name, is_active = TRUE");
     $create->execute([$employeeCode, $name]);
 
     $find = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_code = ? LIMIT 1');
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $batchMultiplier = $inputBatch > 0 ? $inputBatch : max(1, (float) $prd['qty_rencana']);
 
             $noPb = generateNoPB($pdo);
-            $stmt = $pdo->prepare("INSERT INTO pr_permintaan_bahan (no_pb, tanggal, no_perintah, id_user_produksi) VALUES (:pb, CURDATE(), :prd, :uid)");
+            $stmt = $pdo->prepare("INSERT INTO pr_permintaan_bahan (no_pb, tanggal, no_perintah, id_user_produksi) VALUES (:pb, CURRENT_DATE, :prd, :uid)");
             $stmt->execute([':pb' => $noPb, ':prd' => $noPerintah, ':uid' => $uid]);
 
             $bomItems = $pdo->prepare("
@@ -112,9 +112,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 WHERE d.id_bahan = ? AND pb.status_pb = 'Diajukan' AND pb.no_pb <> ?");
             $mappingQuery = $pdo->prepare("SELECT m.id_sumber, m.faktor_konversi, i.item_name, i.unit
                 FROM sia_pemetaan_persediaan m
-                JOIN pg_items i ON i.item_id = CAST(m.id_sumber AS UNSIGNED) AND i.is_active = 1
+                JOIN pg_items i ON i.item_id = CAST(m.id_sumber AS INTEGER) AND i.is_active IS TRUE
                 WHERE m.jenis_integrasi = 'PEMBELIAN_KE_PRODUKSI'
-                  AND m.id_tujuan = ? AND m.aktif = 1
+                  AND m.id_tujuan = ? AND m.aktif IS TRUE
                 LIMIT 1");
 
             $shortagesForPR = [];
@@ -162,9 +162,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $purpose = 'Pengadaan otomatis atas kekurangan bahan dari Siklus Produksi. Referensi PB: ' . $noPb . '; Perintah Produksi: ' . $noPerintah . '; kebutuhan: ' . $prd['qty_rencana'] . ' unit rencana.';
                 $createPR = $pdo->prepare("INSERT INTO pg_purchase_requisitions
                     (pr_number, request_date, requested_by, department, purpose, status)
-                    VALUES (?, CURDATE(), ?, 'Produksi', ?, 'DIAJUKAN')");
+                    VALUES (?, CURRENT_DATE, ?, 'Produksi', ?, 'DIAJUKAN')
+                    RETURNING pr_id");
                 $createPR->execute([$prNumber, $requesterId, $purpose]);
-                $prId = (int)$pdo->lastInsertId();
+                $prId = (int)$createPR->fetchColumn();
                 $createPRDetail = $pdo->prepare("INSERT INTO pg_purchase_requisition_details
                     (pr_id, item_id, quantity, needed_date, notes) VALUES (?, ?, ?, NULL, ?)");
                 foreach ($shortagesForPR as $shortage) {
@@ -250,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Bahan yang dikeluarkan langsung dibebankan ke perintah produksi.
                     $costIns = $pdo->prepare("INSERT INTO pr_biaya_produksi
                         (no_perintah, jenis_biaya, keterangan, jumlah_biaya, tanggal_catat, id_user_akuntansi)
-                        VALUES (?, 'BB', ?, ?, CURDATE(), ?)");
+                        VALUES (?, 'BB', ?, ?, CURRENT_DATE, ?)");
                     $costIns->execute([$pbHeader['no_perintah'], 'Pemakaian bahan ' . $noPb . ' / ' . $item['id_bahan'], $nilaiMutasi, $uid]);
                     $costId = (int)$pdo->lastInsertId();
                     $auditCost = $pdo->prepare("INSERT INTO sia_integrasi_bb_produksi (no_pb, id_bahan, id_biaya, no_perintah, nilai_bb) VALUES (?,?,?,?,?)");
