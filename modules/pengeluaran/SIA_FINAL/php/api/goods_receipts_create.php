@@ -213,6 +213,7 @@ try {
             status,
             notes
         ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        RETURNING receipt_id
     ");
 
     $stmt->execute([
@@ -225,7 +226,8 @@ try {
         $notes
     ]);
 
-    $receiptId = (int)$pdo->lastInsertId();
+    $receiptId = (int)$stmt->fetchColumn();
+    if ($receiptId <= 0) throw new RuntimeException('ID penerimaan gagal dibuat oleh PostgreSQL.');
 
     // Simpan detail penerimaan dan hasil pemeriksaan QC
     foreach ($cleanDetails as $detail) {
@@ -238,6 +240,7 @@ try {
                 quantity_accepted,
                 quantity_rejected
             ) VALUES (?, ?, ?, ?, ?)
+            RETURNING receipt_detail_id
         ");
 
         $stmt->execute([
@@ -248,7 +251,8 @@ try {
             $detail['rejected']
         ]);
 
-        $receiptDetailId = (int)$pdo->lastInsertId();
+        $receiptDetailId = (int)$stmt->fetchColumn();
+        if ($receiptDetailId <= 0) throw new RuntimeException('ID detail penerimaan gagal dibuat oleh PostgreSQL.');
 
         $stmt = $pdo->prepare("
             INSERT INTO pg_quality_inspections (
@@ -302,7 +306,7 @@ try {
             // Jika item dipetakan, stok bahan baku Produksi ikut bertambah
             // setelah lolos QC. Referensi per detail mencegah mutasi ganda.
             $mapQ = $pdo->prepare("SELECT id_tujuan, faktor_konversi FROM sia_pemetaan_persediaan
-                WHERE jenis_integrasi='PEMBELIAN_KE_PRODUKSI' AND id_sumber=? AND aktif=1");
+                WHERE jenis_integrasi='PEMBELIAN_KE_PRODUKSI' AND id_sumber=? AND aktif IS TRUE");
             $mapQ->execute([(string)$poDetail['item_id']]);
             $map = $mapQ->fetch(PDO::FETCH_ASSOC);
             if ($map) {
