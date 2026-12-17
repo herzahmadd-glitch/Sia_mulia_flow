@@ -4,8 +4,34 @@
  */
 require_once __DIR__ . '/../config/database.php';
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
+// Register persistent PostgreSQL session storage before starting the session.
+// This prevents Vercel instances from losing sessions between requests.
+$sessionConfig = __DIR__ . '/../../../../config/session.php';
+if (is_file($sessionConfig)) {
+    require_once $sessionConfig;
+    if (function_exists('sia_register_mysql_session_handler')) {
+        sia_register_mysql_session_handler();
+    }
+}
+
+if (session_status() !== PHP_SESSION_ACTIVE && !headers_sent()) {
+    // Old cookies may point to a session written by the previous storage/serializer.
+    // Suppress decode warnings and start a clean session if the old one is invalid.
+    $started = @session_start();
+    if (!$started && session_status() !== PHP_SESSION_ACTIVE) {
+        if (ini_get('session.use_cookies')) {
+            setcookie(session_name(), '', [
+                'expires' => time() - 3600,
+                'path' => '/',
+                'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https'),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+        session_id('');
+        @session_start();
+    }
 }
 
 $GLOBALS['SIA_REQUIRED_CYCLE'] = 'produksi';
