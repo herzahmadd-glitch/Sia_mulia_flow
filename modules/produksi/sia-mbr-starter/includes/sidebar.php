@@ -22,7 +22,7 @@ $sidebarIcons = [
     'laporan' => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>'
 ];
 ?>
-<aside class="sidebar">
+<aside class="sidebar" id="mfSidebar">
     <a class="brand" href="<?= h($productionUrl) ?>" style="display: flex; align-items: center; gap: 10px; text-decoration: none; padding: 18px 20px;">
         <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(255,255,255,0.16); display: flex; align-items: center; justify-content: center; color: #fff;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -36,7 +36,7 @@ $sidebarIcons = [
     </a>
 
     <p class="sidebar-section-label">MENU</p>
-    <nav class="sidebar-nav" aria-label="Navigasi utama">
+    <nav class="sidebar-nav" id="mfSidebarNav" aria-label="Navigasi utama">
         <?php foreach (MENUS as $key => $menu): ?>
             <a class="nav-link <?= $activePage === $key ? 'active' : '' ?>" href="<?= h($productionUrl . '?page=' . urlencode($key)) ?>">
                 <span class="nav-icon" style="display: inline-flex; align-items: center; justify-content: center;">
@@ -77,6 +77,41 @@ $sidebarIcons = [
 </div>
 
 <style>
+    aside.sidebar {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+    }
+    aside.sidebar .brand,
+    aside.sidebar .sidebar-section-label,
+    aside.sidebar .logout-link {
+        flex-shrink: 0;
+    }
+    aside.sidebar .sidebar-nav {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 12px;
+    }
+    aside.sidebar .sidebar-nav::-webkit-scrollbar {
+        width: 5px;
+    }
+    aside.sidebar .sidebar-nav::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    aside.sidebar .sidebar-nav::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 999px;
+    }
+    aside.sidebar .sidebar-nav::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.36);
+    }
+
     .mf-modal-overlay {
         position: fixed;
         inset: 0;
@@ -176,5 +211,11 @@ $sidebarIcons = [
     }
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') closeLogoutModal();
+    });
+    document.addEventListener('DOMContentLoaded', function() {
+        const activeNav = document.querySelector('#mfSidebarNav .nav-link.active');
+        if (activeNav) {
+            activeNav.scrollIntoView({ block: 'nearest' });
+        }
     });
 </script>
