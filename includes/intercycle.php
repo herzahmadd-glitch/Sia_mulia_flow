@@ -35,7 +35,8 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
         foreach ($lines->fetchAll(PDO::FETCH_ASSOC) as $line) {
             $q = $pdo->prepare("SELECT m.id_sumber AS id_barang_produksi,m.faktor_konversi,b.stok
                 FROM sia_pemetaan_persediaan m JOIN pd_barang b ON b.kode_barang=m.id_tujuan
-                WHERE m.jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND m.id_tujuan=? AND m.aktif IS TRUE LIMIT 1");
+                WHERE m.jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND m.id_tujuan=? AND m.aktif IS TRUE
+                LIMIT 1 FOR UPDATE OF b");
             $q->execute([$line['kode_barang']]);
             $map = $q->fetch(PDO::FETCH_ASSOC);
             if (!$map) {
@@ -61,7 +62,39 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
             ");
             $open->execute([$noSO, $line['id_detail']]);
             $openTarget = (float)$open->fetchColumn() * $factor;
-            $stock = (float)$map['stok'];
+
+            // Stok fisik yang sama tidak boleh dihitung penuh untuk setiap SO.
+            // Prioritaskan SO yang lebih dahulu disetujui/dibuat; kurangi kebutuhan
+            // bersih SO sebelumnya setelah memperhitungkan alokasi produksi yang masih terbuka.
+            $priorDemandQ = $pdo->prepare("
+                SELECT q.qty_pesanan, q.faktor_konversi,
+                       COALESCE(SUM(CASE WHEN pp.status_persetujuan <> 'Ditolak'
+                           THEN GREATEST(a.qty_alokasi - a.qty_diterima, 0) ELSE 0 END), 0) AS qty_alokasi_terbuka
+                FROM sia_permintaan_produksi_so q
+                INNER JOIN pd_sales_order so ON so.no_so=q.no_so
+                LEFT JOIN sia_alokasi_produksi_so a ON a.id_permintaan=q.id
+                LEFT JOIN pr_perintah_produksi pp ON pp.no_perintah=a.no_perintah
+                WHERE q.kode_barang=?
+                  AND so.status IN ('Disetujui','Pending')
+                  AND (so.tanggal < (SELECT tanggal FROM pd_sales_order WHERE no_so=?)
+                       OR (so.tanggal = (SELECT tanggal FROM pd_sales_order WHERE no_so=?) AND so.no_so < ?)
+                       OR (so.no_so=? AND q.id_detail_so < ?))
+                GROUP BY q.id, q.qty_pesanan, q.faktor_konversi, so.tanggal, so.no_so
+            ");
+            $priorDemandQ->execute([
+                $line['kode_barang'], $noSO, $noSO, $noSO, $noSO, $line['id_detail']
+            ]);
+            $priorNetDemand = 0.0;
+            foreach ($priorDemandQ->fetchAll(PDO::FETCH_ASSOC) as $prior) {
+                $priorFactor = (float)$prior['faktor_konversi'];
+                if ($priorFactor <= 0) {
+                    throw new RuntimeException('Faktor konversi pada antrean SO sebelumnya tidak valid.');
+                }
+                $priorOpen = (float)$prior['qty_alokasi_terbuka'] * $priorFactor;
+                $priorNetDemand += max(0, (float)$prior['qty_pesanan'] - $priorOpen);
+            }
+
+            $stock = max(0, (float)$map['stok'] - min((float)$map['stok'], $priorNetDemand));
             $needed = max(0, (float)$line['qty'] - $stock - $openTarget);
             $queueStatus = $needed > 0 ? 'PERLU_PPIC' : 'TIDAK_PERLU_PRODUKSI';
             $upsert->execute([$noSO,$line['id_detail'],$line['kode_barang'],$map['id_barang_produksi'],$line['qty'],$stock,$openTarget,$needed,$factor,$queueStatus]);
