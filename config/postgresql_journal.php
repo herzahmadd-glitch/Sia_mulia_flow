@@ -17,6 +17,22 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
         throw new RuntimeException('Data sumber jurnal atau pengguna pencatat tidak lengkap.');
     }
 
+    // Idempotency guard: a source event may only produce one journal.
+    // This also protects legacy/manual journals that predate the integration queue.
+    $existingJournal = $pdo->prepare(
+        "SELECT no_jurnal, status_posting FROM ak_jurnal_umum
+         WHERE kode_peristiwa = ? AND no_referensi = ?
+         LIMIT 1 FOR UPDATE"
+    );
+    $existingJournal->execute([$code, $ref]);
+    $existing = $existingJournal->fetch(PDO::FETCH_ASSOC);
+    if ($existing) {
+        throw new RuntimeException(
+            'Peristiwa ini sudah memiliki jurnal ' . $existing['no_jurnal'] .
+            ' (status ' . $existing['status_posting'] . '). Periksa jurnal tersebut; sistem membatalkan pembuatan duplikat.'
+        );
+    }
+
     $source = $pdo->prepare("SELECT siklus,keterangan_awal,status_aktif
         FROM ak_sumber_peristiwa WHERE kode_peristiwa=? LIMIT 1");
     $source->execute([$code]);
