@@ -29,6 +29,7 @@ AS $$
 DECLARE
     v_qty_rencana NUMERIC(18,3);
     v_qty_lolos NUMERIC(18,3);
+    v_qc_count BIGINT;
     v_limit NUMERIC(18,3);
     v_total NUMERIC(18,3);
 BEGIN
@@ -42,12 +43,12 @@ BEGIN
         RAISE EXCEPTION 'Perintah produksi % tidak ditemukan.', NEW.no_perintah;
     END IF;
 
-    SELECT COALESCE(SUM(qc.qty_lolos), 0)
-      INTO v_qty_lolos
+    SELECT COALESCE(SUM(qc.qty_lolos), 0), COUNT(*)
+      INTO v_qty_lolos, v_qc_count
       FROM public.pr_pemeriksaan_mutu qc
      WHERE qc.no_perintah = NEW.no_perintah;
 
-    v_limit := CASE WHEN v_qty_lolos > 0 THEN v_qty_lolos ELSE v_qty_rencana END;
+    v_limit := CASE WHEN v_qc_count > 0 THEN v_qty_lolos ELSE v_qty_rencana END;
 
     SELECT COALESCE(SUM(a.qty_alokasi), 0)
       INTO v_total
