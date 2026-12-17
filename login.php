@@ -55,6 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$chkCol->fetchColumn()) {
             $pdo->exec("ALTER TABLE ak_pengguna ADD COLUMN IF NOT EXISTS siklus_akses VARCHAR(100) NOT NULL DEFAULT ''");
         }
+        // Do not let future account inserts inherit unrestricted access.
+        // Existing explicit access values are not changed by ALTER COLUMN SET DEFAULT.
+        $pdo->exec("ALTER TABLE ak_pengguna ALTER COLUMN siklus_akses SET DEFAULT ''");
         $seedAccounts = [
             ['ppic',       'password', 'Produksi / PPIC',              9,  'produksi'],
             ['gudang',     'password', 'Staff Gudang',                 7,  'produksi,pengeluaran,penerimaan'],
