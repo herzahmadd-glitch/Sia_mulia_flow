@@ -1,6 +1,8 @@
 <?php
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
+// The application bootstrap normally starts the session. Only start it here
+// when safe; never attempt to send session headers after page output has begun.
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
 }
 
 $cycle  = isset($GLOBALS['SIA_REQUIRED_CYCLE']) ? strtolower(trim((string)$GLOBALS['SIA_REQUIRED_CYCLE'])) : null;
