@@ -17,7 +17,7 @@ if (!empty($_POST['buat_dokumen'])) {
     if (!$periode) kembali('periode_gaji.php', 'Buat periode gaji dulu.', 'danger');
     if (!$dg) {
         $no = sprintf('GJ-%04d%02d-0001', $periode['tahun'], $periode['bulan']);
-        q("INSERT INTO pay_daftar_gaji (id_periode, no_daftar_gaji, tanggal, status) VALUES (?,?,CURDATE(),'Draft')", [$idp, $no]);
+        q("INSERT INTO pay_daftar_gaji (id_periode, no_daftar_gaji, tanggal, status) VALUES (?,?,CURRENT_DATE,'Draft')", [$idp, $no]);
     }
     kembali($url, 'Daftar gaji dibuat. Klik Hitung Otomatis untuk mengisinya.');
 }
@@ -72,9 +72,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!empty($_POST['ajukan_persetujuan'])) {
         if (!val("SELECT COUNT(*) FROM pay_detail_gaji WHERE id_daftar_gaji=?", [$id_dg]))
             kembali($url, 'Belum ada rincian gaji. Klik Hitung Otomatis dulu.', 'danger');
-        q("UPDATE pay_daftar_gaji SET status='Menunggu Persetujuan', tanggal=CURDATE() WHERE id_daftar_gaji=?", [$id_dg]);
+        q("UPDATE pay_daftar_gaji SET status='Menunggu Persetujuan', tanggal=CURRENT_DATE WHERE id_daftar_gaji=?", [$id_dg]);
         q("DELETE FROM pay_persetujuan_gaji WHERE id_daftar_gaji=? AND jenis_dokumen='Daftar Gaji'", [$id_dg]);
-        q("INSERT INTO pay_persetujuan_gaji (id_daftar_gaji, jenis_dokumen, tanggal, status, catatan) VALUES (?, 'Daftar Gaji', CURDATE(), 'Menunggu Persetujuan', '')", [$id_dg]);
+        q("INSERT INTO pay_persetujuan_gaji (id_daftar_gaji, jenis_dokumen, tanggal, status, catatan) VALUES (?, 'Daftar Gaji', CURRENT_DATE, 'Menunggu Persetujuan', '')", [$id_dg]);
         kembali($url, 'Daftar gaji diajukan untuk persetujuan.');
     }
     kembali($url);
