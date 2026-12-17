@@ -35,7 +35,7 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
         foreach ($lines->fetchAll(PDO::FETCH_ASSOC) as $line) {
             $q = $pdo->prepare("SELECT m.id_sumber AS id_barang_produksi,m.faktor_konversi,b.stok
                 FROM sia_pemetaan_persediaan m JOIN pd_barang b ON b.kode_barang=m.id_tujuan
-                WHERE m.jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND m.id_tujuan=? AND m.aktif=1 LIMIT 1");
+                WHERE m.jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND m.id_tujuan=? AND m.aktif IS TRUE LIMIT 1");
             $q->execute([$line['kode_barang']]);
             $map = $q->fetch(PDO::FETCH_ASSOC);
             if (!$map) {
