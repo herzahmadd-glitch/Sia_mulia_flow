@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo,
                 $item,
                 $komponen,
-                (int)($item['id_user_pengaju'] ?: $user['id_user'])
+                (int)$user['id_user']
             );
             $u = $pdo->prepare("UPDATE ak_persetujuan_integrasi
                 SET status='Disetujui',id_user_penyetuju=?,catatan_penyetuju=?,no_jurnal=?,pesan_error=NULL,decided_at=NOW()
