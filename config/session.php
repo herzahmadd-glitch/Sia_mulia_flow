@@ -3,7 +3,10 @@
 if (!function_exists('sia_register_mysql_session_handler')) {
     function sia_register_mysql_session_handler(): void
     {
-        if (session_status() === PHP_SESSION_ACTIVE) {
+        // Front controller and module bootstrap may both include this setup.
+        // Register a handler only once per PHP request.
+        static $registered = false;
+        if ($registered || session_status() === PHP_SESSION_ACTIVE) {
             return;
         }
 
@@ -53,7 +56,17 @@ if (!function_exists('sia_register_mysql_session_handler')) {
                 $st = $this->pdo->prepare('SELECT data FROM public.sia_sessions WHERE id = ? LIMIT 1');
                 $st->execute([$id]);
                 $row = $st->fetch();
-                return $row ? (string)$row['data'] : '';
+                if (!$row) {
+                    return '';
+                }
+                // PDO_PGSQL may return BYTEA as a stream resource. Casting that
+                // resource to string produces "Resource id #...", corrupting
+                // PHP's serialized session payload and causing decode warnings.
+                $payload = $row['data'];
+                if (is_resource($payload)) {
+                    $payload = stream_get_contents($payload);
+                }
+                return is_string($payload) ? $payload : '';
             }
 
             public function write(string $id, string $data): bool {
@@ -81,7 +94,11 @@ if (!function_exists('sia_register_mysql_session_handler')) {
             }
         };
 
-        session_set_save_handler($handler, true);
+        if (!session_set_save_handler($handler, true)) {
+            error_log('MuliaFlow session handler could not be registered.');
+            return;
+        }
+        $registered = true;
         if (!headers_sent()) {
             $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
                 || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
