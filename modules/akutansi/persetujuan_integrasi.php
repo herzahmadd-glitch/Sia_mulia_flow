@@ -41,17 +41,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 SET status='Disetujui',id_user_penyetuju=?,catatan_penyetuju=?,no_jurnal=?,pesan_error=NULL,decided_at=NOW()
                 WHERE id_persetujuan_integrasi=?");
             $u->execute([(int)$user['id_user'],$catatan,$noJurnal,$id]);
-                if ($item['kode_peristiwa'] === 'PR-HPP') {
-                    $up = $pdo->prepare("UPDATE pr_hpp_produksi SET no_jurnal=?,status_persediaan='Sudah Dipindah' WHERE no_perintah=?");
-                    $up->execute([$noJurnal,$item['no_referensi']]);
-                }
-                if (in_array($item['kode_peristiwa'], ['UM-BANK-BEBAN','UM-BANK-BUNGA'], true) && str_starts_with($item['no_referensi'], 'MB-')) {
-                    $mutationId = (int)substr($item['no_referensi'], 3);
-                    $up = $pdo->prepare("UPDATE ak_mutasi_bank SET status_cocok='Cocok',no_jurnal=? WHERE id_mutasi_bank=?");
-                    $up->execute([$result['no_jurnal'],$mutationId]);
-                }
-                $pesan = 'Disetujui. Jurnal '.$result['no_jurnal'].' berhasil dibentuk dan diposting.';
+
+            if ($item['kode_peristiwa'] === 'PR-HPP') {
+                $up = $pdo->prepare("UPDATE pr_hpp_produksi
+                    SET no_jurnal=?,status_persediaan='Sudah Dipindah' WHERE no_perintah=?");
+                $up->execute([$noJurnal,$item['no_referensi']]);
             }
+            if (in_array($item['kode_peristiwa'], ['UM-BANK-BEBAN','UM-BANK-BUNGA'], true)
+                && str_starts_with($item['no_referensi'], 'MB-')) {
+                $mutationId = (int)substr($item['no_referensi'], 3);
+                $up = $pdo->prepare("UPDATE ak_mutasi_bank
+                    SET status_cocok='Cocok',no_jurnal=? WHERE id_mutasi_bank=?");
+                $up->execute([$noJurnal,$mutationId]);
+            }
+            $pesan = 'Disetujui. Jurnal '.$noJurnal.' berhasil dibentuk dan diposting.';
         } else throw new RuntimeException('Aksi tidak dikenal.');
         $pdo->commit();
     } catch (Throwable $e) {
