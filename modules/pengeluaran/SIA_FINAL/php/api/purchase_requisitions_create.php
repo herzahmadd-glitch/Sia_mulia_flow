@@ -37,18 +37,21 @@ try {
         throw new InvalidArgumentException('Nomor PR sudah digunakan.');
     }
 
-    $employeeCheck = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active = 1');
+    $employeeCheck = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active IS TRUE');
     $employeeCheck->execute([$employeeId]);
     if (!$employeeCheck->fetch()) {
         throw new InvalidArgumentException('Pemohon tidak ditemukan atau tidak aktif.');
     }
 
-    $itemCheck = $pdo->prepare('SELECT item_id FROM pg_items WHERE item_id = ? AND is_active = 1');
+    $itemCheck = $pdo->prepare('SELECT item_id FROM pg_items WHERE item_id = ? AND is_active IS TRUE');
     $detailInsert = $pdo->prepare('INSERT INTO pg_purchase_requisition_details (pr_id, item_id, quantity, needed_date, notes) VALUES (?, ?, ?, ?, ?)');
 
-    $insert = $pdo->prepare("INSERT INTO pg_purchase_requisitions (pr_number, request_date, requested_by, department, purpose, status) VALUES (?, ?, ?, ?, ?, 'DRAFT')");
+    $insert = $pdo->prepare("INSERT INTO pg_purchase_requisitions (pr_number, request_date, requested_by, department, purpose, status) VALUES (?, ?, ?, ?, ?, 'DRAFT') RETURNING pr_id");
     $insert->execute([$number, $requestDate, $employeeId, $department ?: null, $purpose ?: null]);
-    $prId = (int)$pdo->lastInsertId();
+    $prId = (int)$insert->fetchColumn();
+    if ($prId <= 0) {
+        throw new RuntimeException('ID PR gagal dibuat oleh PostgreSQL.');
+    }
 
     foreach ($details as $detail) {
         $itemId = filter_var($detail['item_id'] ?? null, FILTER_VALIDATE_INT);
