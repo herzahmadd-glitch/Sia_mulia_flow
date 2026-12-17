@@ -83,7 +83,7 @@ function hitungKaryawan($k, $periode) {
     }
 
     // Dikelompokkan per tanggal supaya data dobel tidak dihitung dua kali
-    $hari = rows("SELECT MAX(jam_lembur) lembur, MAX(status_kehadiran='Alpha') alpha FROM pay_absensi
+    $hari = rows("SELECT MAX(jam_lembur) lembur, BOOL_OR(status_kehadiran='Alpha') alpha FROM pay_absensi
                   WHERE id_karyawan=? AND status_verifikasi='Terverifikasi' AND tanggal BETWEEN ? AND ? GROUP BY tanggal", $rentang);
     $upahJam = $k['gaji_pokok'] / PEMBAGI_UPAH_JAM;
     $lembur = 0; $alpha = 0;
