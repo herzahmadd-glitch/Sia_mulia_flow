@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtChk->execute([$u]);
             if (!$stmtChk->fetch()) {
                 $nextId = (int)$pdo->query("SELECT COALESCE(MAX(id_user), 0) + 1 FROM ak_pengguna")->fetchColumn();
-                $stmtIns->execute([$nextId, $u, $pw, $nama, $rid, $akses]);
+                $stmtIns->execute([$nextId, $u, password_hash($pw, PASSWORD_DEFAULT), $nama, $rid, $akses]);
             }
             // Akun yang sudah ada tidak ditimpa saat halaman login dibuka.
             // Ini menjaga password, role, status, dan hak akses yang telah diubah admin. 
@@ -92,14 +92,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
 
         $hash = (string)($account['password_hash'] ?? '');
+        $isPasswordHash = $hash !== '' && password_get_info($hash)['algo'] !== null;
         $validPassword = $account && (
-            (password_get_info($hash)['algo'] !== null && password_verify($password, $hash)) ||
-            hash_equals($hash, $password)
+            ($isPasswordHash && password_verify($password, $hash)) ||
+            (!$isPasswordHash && $hash !== '' && hash_equals($hash, $password))
         );
 
         if (!$account || !$hasCycleAccess || !$validPassword) {
             $error = 'Username atau password salah, atau akun tidak memiliki akses ke siklus ini.';
         } else {
+            // Migrasi aman: password lama yang tersimpan sebagai teks biasa
+            // diubah menjadi hash setelah autentikasi berhasil.
+            if (!$isPasswordHash) {
+                $upgrade = $pdo->prepare('UPDATE ak_pengguna SET password_hash = ? WHERE id_user = ?');
+                $upgrade->execute([password_hash($password, PASSWORD_DEFAULT), (int)$account['id_user']]);
+            }
             session_regenerate_id(true);
             $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
             if ($base === '.' || $base === '/') {
@@ -172,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" placeholder="Masukkan password" autocomplete="current-password" required></div>
     <button class="submit" type="submit">Masuk ke MuliaFlow</button>
    </form>
-   <p class="hint">Akun default: <code>admin</code> / <code>admin123</code> (akses semua siklus) atau akun per-role (<code>password</code>). Untuk berpindah siklus, buka portal utama atau logout.</p>
+   <p class="hint">Gunakan akun yang diberikan administrator. Untuk berpindah siklus, buka portal utama atau logout.</p>
   </div>
  </section>
 </main>
