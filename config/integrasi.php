@@ -37,7 +37,8 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
     $notif = $pdo->prepare("INSERT INTO ak_notifikasi (id_user_penerima,judul,pesan,jenis,no_referensi)
         SELECT p.id_user,'Persetujuan integrasi menunggu',?, 'Peringatan', ?
         FROM ak_pengguna p JOIN ak_role r ON r.id_role=p.id_role
-        WHERE p.status_aktif=1 AND (r.nama_role LIKE '%Manajer Keuangan%' OR LOWER(p.username) IN ('manager','admin'))");
+        WHERE LOWER(CAST(p.status_aktif AS TEXT)) IN ('1','true','t')
+          AND (r.nama_role LIKE '%Manajer Keuangan%' OR LOWER(p.username) IN ('manager','admin'))");
     $notif->execute(["Dokumen {$kode} / {$referensi} menunggu persetujuan manajer sebelum dijurnal.",$referensi]);
     }
     return $id;
