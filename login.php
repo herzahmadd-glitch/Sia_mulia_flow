@@ -68,17 +68,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ];
         $stmtChk = $pdo->prepare("SELECT id_user FROM ak_pengguna WHERE username = ? LIMIT 1");
         $stmtIns = $pdo->prepare("INSERT INTO ak_pengguna (id_user, username, password_hash, nama_lengkap, id_role, siklus_akses, status_aktif) VALUES (?, ?, ?, ?, ?, ?, 1)");
-        $stmtUpd = $pdo->prepare("UPDATE ak_pengguna SET password_hash = ?, nama_lengkap = ?, id_role = ?, siklus_akses = ?, status_aktif = 1 WHERE username = ?");
         foreach ($seedAccounts as [$u, $pw, $nama, $rid, $akses]) {
             $stmtChk->execute([$u]);
             if (!$stmtChk->fetch()) {
                 $nextId = (int)$pdo->query("SELECT COALESCE(MAX(id_user), 0) + 1 FROM ak_pengguna")->fetchColumn();
                 $stmtIns->execute([$nextId, $u, $pw, $nama, $rid, $akses]);
-            } else {
-                // Sinkronkan akun default yang sudah ada agar username, password,
-                // role, dan cakupan siklus sesuai daftar akun MuliaFlow terbaru.
-                $stmtUpd->execute([$pw, $nama, $rid, $akses, $u]);
             }
+            // Akun yang sudah ada tidak ditimpa saat halaman login dibuka.
+            // Ini menjaga password, role, status, dan hak akses yang telah diubah admin. 
         }
         $stmt = $pdo->prepare("SELECT id_user, username, nama_lengkap, password_hash, siklus_akses FROM ak_pengguna WHERE username = ? AND status_aktif = 1 LIMIT 1");
         $stmt->execute([$username]);
