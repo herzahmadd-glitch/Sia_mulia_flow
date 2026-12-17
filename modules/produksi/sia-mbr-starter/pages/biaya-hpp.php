@@ -99,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->prepare("
                 INSERT INTO pr_hpp_produksi (no_perintah, total_bb, total_tkl, total_bop, total_hpp, qty_jadi, hpp_per_unit, tanggal_hitung, status_persediaan, id_user_akuntansi)
-                VALUES (:prd, :bb, :tkl, :bop, :total, :qty, :unit, CURDATE(), 'Sudah Dipindah', :uid)
+                VALUES (:prd, :bb, :tkl, :bop, :total, :qty, :unit, CURRENT_DATE, 'Sudah Dipindah', :uid)
             ")->execute([
                 ':prd' => $noPerintah,
                 ':bb' => $totalBb,
