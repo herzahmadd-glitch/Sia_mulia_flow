@@ -17,11 +17,11 @@ try {
     }
 
     $matchingId = (int)($input['matching_id'] ?? 0);
-    $reviewedBy = (int)($input['reviewed_by'] ?? 0);
+    $userId = (int)($_SESSION['sia_user_id'] ?? 0);
     $notes = trim($input['notes'] ?? '');
 
-    if (!$matchingId || !$reviewedBy) {
-        throw new InvalidArgumentException('Pilih catatan matching dan karyawan yang meninjau.');
+    if (!$matchingId || !$userId) {
+        throw new InvalidArgumentException('Sesi login tidak valid. Silakan login kembali.');
     }
     if ($notes === '') {
         throw new InvalidArgumentException('Catatan review wajib diisi sebagai alasan persetujuan selisih.');
@@ -40,17 +40,22 @@ try {
         throw new InvalidArgumentException('Catatan ini tidak lagi menunggu review.');
     }
 
-    $stmt = $pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active IS TRUE");
-    $stmt->execute([$reviewedBy]);
-    if (!$stmt->fetch()) {
-        throw new InvalidArgumentException('Karyawan reviewer tidak aktif atau tidak ditemukan.');
+    $stmt = $pdo->prepare("SELECT e.employee_id
+                           FROM pg_employee_user_map m
+                           JOIN pg_employees e ON e.employee_id=m.employee_id
+                           WHERE m.id_user=? AND m.is_active=TRUE AND e.is_active=1
+                           LIMIT 1");
+    $stmt->execute([$userId]);
+    $reviewedBy = (int)$stmt->fetchColumn();
+    if (!$reviewedBy) {
+        throw new InvalidArgumentException('Akun manajer belum dipetakan ke karyawan aktif. Hubungi administrator untuk mengatur pemetaan akun-karyawan.');
     }
 
     $reviewNote = 'Review disetujui oleh karyawan #' . $reviewedBy . ': ' . $notes;
     $combinedNotes = trim(($matching['matching_notes'] ?? '') . "\n" . $reviewNote);
 
-    $stmt = $pdo->prepare("UPDATE pg_three_way_matchings SET result = 'COCOK', notes = ? WHERE matching_id = ?");
-    $stmt->execute([$combinedNotes, $matchingId]);
+    $stmt = $pdo->prepare("UPDATE pg_three_way_matchings SET result = 'COCOK', notes = ?, reviewed_by = ? WHERE matching_id = ?");
+    $stmt->execute([$combinedNotes, $reviewedBy, $matchingId]);
 
     $stmt = $pdo->prepare("UPDATE pg_supplier_invoices SET status = 'TERVERIFIKASI' WHERE invoice_id = ?");
     $stmt->execute([$matching['invoice_id']]);
