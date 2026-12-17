@@ -22,11 +22,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'alloc
         if (!$request || empty($request['id_barang_produksi'])) {
             throw new RuntimeException('Permintaan PPIC tidak ditemukan atau produk belum dipetakan.');
         }
-        $orderQ = $pdo->prepare("SELECT no_perintah,id_barang FROM pr_perintah_produksi WHERE no_perintah=? FOR UPDATE");
+        if (!in_array($request['status'], ['PERLU_PPIC', 'PERINTAH_DIBUAT'], true)) {
+            throw new RuntimeException('Status permintaan ini tidak mengizinkan penambahan alokasi.');
+        }
+        $factor = (float)($request['faktor_konversi'] ?? 0);
+        if ($factor <= 0) {
+            throw new RuntimeException('Faktor konversi permintaan tidak valid.');
+        }
+        $maxRequestQty = (int)ceil((float)$request['qty_kebutuhan_produksi'] / $factor);
+        $sumRequest = $pdo->prepare("SELECT COALESCE(SUM(qty_alokasi),0) FROM sia_alokasi_produksi_so WHERE id_permintaan=?");
+        $sumRequest->execute([$queueId]);
+        $alreadyAllocated = (float)$sumRequest->fetchColumn();
+        if ($alreadyAllocated + $qtyAlokasi > $maxRequestQty + 0.0005) {
+            throw new RuntimeException('Alokasi melebihi kebutuhan produksi untuk Sales Order ini. Sisa alokasi: ' . max(0, $maxRequestQty - $alreadyAllocated));
+        }
+        $orderQ = $pdo->prepare("SELECT no_perintah,id_barang,status_persetujuan FROM pr_perintah_produksi WHERE no_perintah=? FOR UPDATE");
         $orderQ->execute([$noPerintah]);
         $order = $orderQ->fetch(PDO::FETCH_ASSOC);
-        if (!$order || (string)$order['id_barang'] !== (string)$request['id_barang_produksi']) {
-            throw new RuntimeException('Produk perintah produksi tidak cocok dengan produk pada permintaan SO.');
+        if (!$order || (string)$order['id_barang'] !== (string)$request['id_barang_produksi'] || ($order['status_persetujuan'] ?? '') === 'Ditolak') {
+            throw new RuntimeException('Perintah produksi tidak ditemukan, ditolak, atau produknya tidak cocok dengan permintaan SO.');
         }
         $exists = $pdo->prepare("SELECT 1 FROM sia_alokasi_produksi_so WHERE id_permintaan=? AND no_perintah=?");
         $exists->execute([$queueId,$noPerintah]);
