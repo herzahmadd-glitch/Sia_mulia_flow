@@ -10,39 +10,12 @@ if (!function_exists('sia_register_mysql_session_handler')) {
             return;
         }
 
-        $host = getenv('DB_HOST') ?: 'db.bcflsnzwpcjdwrwhnqjo.supabase.co';
-        $port = getenv('DB_PORT') ?: '5432';
-        $name = getenv('DB_NAME') ?: 'postgres';
-        $user = getenv('DB_USER') ?: 'postgres';
-        $pass = getenv('DB_PASS') ?: '';
-
-        if ($pass === '' || !extension_loaded('pdo_pgsql')) {
-            error_log('MuliaFlow session handler: DB_PASS missing or pdo_pgsql unavailable.');
+        // Reuse the application's PDO connection. Opening a second PostgreSQL
+        // connection and running DDL on every request adds avoidable latency.
+        $pdo = $GLOBALS['pdo'] ?? null;
+        if (!$pdo instanceof PDO) {
+            error_log('MuliaFlow session handler: shared PDO connection is not available.');
             return;
-        }
-
-        try {
-            $pdo = new PDO(
-                "pgsql:host={$host};port={$port};dbname={$name};sslmode=require",
-                $user,
-                $pass,
-                [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                    PDO::ATTR_EMULATE_PREPARES => false,
-                ]
-            );
-
-            $pdo->exec("CREATE TABLE IF NOT EXISTS public.sia_sessions (
-                id VARCHAR(128) PRIMARY KEY,
-                data BYTEA NOT NULL,
-                last_access BIGINT NOT NULL
-            )");
-            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sia_sessions_last_access ON public.sia_sessions (last_access)");
-
-        } catch (Throwable $e) {
-            error_log('MuliaFlow PostgreSQL session setup failed: ' . $e->getMessage());
-            return; // fallback to PHP's default session handler
         }
 
         $handler = new class($pdo) implements SessionHandlerInterface {
