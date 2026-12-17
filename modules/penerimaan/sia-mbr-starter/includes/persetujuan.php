@@ -33,6 +33,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('Sesi tidak valid. Silakan muat ulang halaman.');
         }
 
+        // Otorisasi keputusan harus berasal dari akun pusat yang sedang login,
+        // bukan hanya dari ID manajer yang dikirim melalui form.
+        $sessionRole = trim((string)($_SESSION['sia_user']['role'] ?? ''));
+        if (stripos($sessionRole, 'Manajer') === false) {
+            throw new Exception('Hanya akun manajer yang berwenang memberikan keputusan.');
+        }
+
         $aksi = $_POST['aksi'] ?? '';
         $idPersetujuan = (int)($_POST['id_persetujuan'] ?? 0);
         $keputusan = $_POST['keputusan'] ?? '';
@@ -72,10 +79,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('Pengguna penyetuju tidak ditemukan.');
         }
 
-        if (!in_array($penyetuju['peran'], [
-            'Manajer Pemasaran & Penjualan',
-            'Manajer Keuangan & Akuntansi'
-        ], true)) {
+        if (
+            !in_array($penyetuju['peran'], [
+                'Manajer Pemasaran & Penjualan',
+                'Manajer Keuangan & Akuntansi'
+            ], true) ||
+            strcasecmp((string)$penyetuju['peran'], $sessionRole) !== 0
+        ) {
             throw new Exception(
                 'Keputusan ini hanya dapat dicatat menggunakan akun manajer.'
             );
