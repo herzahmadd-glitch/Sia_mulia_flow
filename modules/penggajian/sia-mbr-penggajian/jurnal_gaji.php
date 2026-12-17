@@ -14,7 +14,7 @@ if (isset($_POST['posting_jurnal'])) {
     if (!$jg) kembali($url, 'Jurnal baru bisa diposting setelah daftar gaji disetujui.', 'danger');
     if ($jg['status'] === 'Posted') kembali($url, 'Jurnal ini sudah diposting.', 'warning');
     if ($jg['total_debit'] <= 0 || abs($jg['total_debit'] - $jg['total_kredit']) > 1) kembali($url, 'Debit dan kredit tidak seimbang.', 'danger');
-    q("UPDATE pay_jurnal_gaji SET status='Posted', tanggal=CURDATE() WHERE id_jurnal=?", [$jg['id_jurnal']]);
+    q("UPDATE pay_jurnal_gaji SET status='Posted', tanggal=CURRENT_DATE WHERE id_jurnal=?", [$jg['id_jurnal']]);
     kembali($url, 'Jurnal gaji berhasil diposting ke Buku Besar.');
 }
 
