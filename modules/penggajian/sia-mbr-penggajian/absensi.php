@@ -97,8 +97,8 @@ include 'includes/header.php';
                     <tbody>
                     <?php
                     $qa = q("SELECT a.*, k.NIK, k.nama FROM pay_absensi a JOIN pay_karyawan k USING(id_karyawan) WHERE a.tanggal BETWEEN ? AND ? ORDER BY a.tanggal DESC, a.id_absensi DESC", $rentang);
-                    if ($qa && mysqli_num_rows($qa) > 0):
-                        while ($r = mysqli_fetch_assoc($qa)): ?>
+                    <?php $dataAbsensi = $qa ? $qa->fetchAll(PDO::FETCH_ASSOC) : []; ?>
+                    <?php if ($dataAbsensi): foreach ($dataAbsensi as $r): ?>
                         <tr>
                             <td class="fw-bold"><?= htmlspecialchars($r['NIK']) ?></td>
                             <td><?= htmlspecialchars($r['nama']) ?></td>
@@ -153,9 +153,9 @@ include 'includes/header.php';
                     <label class="form-label small fw-semibold">Karyawan</label>
                     <select name="id_karyawan" id="id_karyawan" class="form-select form-select-sm" required>
                         <option value="">-- Pilih Karyawan --</option>
-                        <?php if ($qk_list): while($k = mysqli_fetch_assoc($qk_list)): ?>
+                        <?php $daftarKaryawan = $qk_list ? $qk_list->fetchAll(PDO::FETCH_ASSOC) : []; if ($daftarKaryawan): foreach($daftarKaryawan as $k): ?>
                             <option value="<?= $k['id_karyawan'] ?>"><?= htmlspecialchars($k['NIK'] . ' - ' . $k['nama']) ?></option>
-                        <?php endwhile; endif; ?>
+                        <?php endforeach; endif; ?>
                     </select>
                 </div>
                 <div class="mb-2"><label class="form-label small fw-semibold">Tanggal</label><input type="date" name="tanggal" id="tanggal" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required></div>
