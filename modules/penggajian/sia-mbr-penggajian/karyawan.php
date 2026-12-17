@@ -51,7 +51,7 @@ if (isset($_POST['hapus'])) {
 $edit = isset($_GET['edit']) ? row("SELECT * FROM pay_karyawan WHERE id_karyawan=?", [(int)$_GET['edit']]) : null;
 $jabatan_list = rows("SELECT * FROM pay_jabatan ORDER BY id_jabatan");
 $dept_list = array_unique(array_merge(array_column($jabatan_list, 'departemen'), ['Produksi', 'QC', 'Gudang & Logistik', 'Akuntansi & Keuangan', 'MSDM & Umum']));
-$nik_baru = sprintf('EMP-%03d', 1 + (int)val("SELECT MAX(CAST(SUBSTRING(NIK,5) AS UNSIGNED)) FROM pay_karyawan WHERE NIK LIKE 'EMP-%'"));
+$nik_baru = sprintf('EMP-%03d', 1 + (int)val("SELECT MAX(NULLIF(regexp_replace(NIK, '^EMP-', ''), '')::integer) FROM pay_karyawan WHERE NIK LIKE 'EMP-%'"));
 
 include 'includes/header.php';
 ?>
