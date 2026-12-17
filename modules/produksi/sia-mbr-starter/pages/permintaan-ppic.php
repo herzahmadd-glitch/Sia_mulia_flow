@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $product = $pdo->prepare("SELECT id_barang FROM pr_barang_jadi WHERE id_barang=? AND status_aktif IS TRUE");
         $product->execute([$request['id_barang_produksi']]);
         if (!$product->fetchColumn()) { throw new RuntimeException('Produk hasil pemetaan tidak ditemukan atau tidak aktif di Produksi.'); }
-        $bom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang=? AND status_aktif=1 ORDER BY id_bom DESC LIMIT 1");
+        $bom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang=? AND status_aktif IS TRUE ORDER BY id_bom DESC LIMIT 1");
         $bom->execute([$request['id_barang_produksi']]);
         $bomId = $bom->fetchColumn();
         if (!$bomId) { throw new RuntimeException('Produk belum memiliki BOM aktif. Lengkapi BOM sebelum membuat perintah produksi.'); }
@@ -42,6 +42,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $number = $prefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
         $ins = $pdo->prepare("INSERT INTO pr_perintah_produksi (no_perintah,tanggal,id_barang,id_bom,qty_rencana,tgl_mulai,tgl_selesai_rencana,status_produksi,status_persetujuan,id_user_produksi) VALUES (?,CURRENT_DATE,?,?,?,?,?,'Direncanakan','Belum Diajukan',?)");
         $ins->execute([$number,$request['id_barang_produksi'],$bomId,$qty,$start,$end,$uid]);
+        // Catat hubungan perintah produksi dengan baris SO sejak dibuat.
+        // Qty alokasi memakai satuan produksi, sama dengan qty_rencana.
+        $allocation = $pdo->prepare("INSERT INTO sia_alokasi_produksi_so (id_permintaan,no_perintah,qty_alokasi,dibuat_oleh) VALUES (?,?,?,?)");
+        $allocation->execute([$queueId,$number,$qty,$uid]);
         $upd = $pdo->prepare("UPDATE sia_permintaan_produksi_so SET status='PERINTAH_DIBUAT',no_perintah=? WHERE id=? AND status='PERLU_PPIC'");
         $upd->execute([$number,$queueId]);
         if ($upd->rowCount() !== 1) { throw new RuntimeException('Status antrean berubah. Perintah produksi dibatalkan.'); }
