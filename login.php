@@ -38,9 +38,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Pilih siklus terlebih dahulu.';
     } else {
         try {
-        $chkCol = $pdo->query("SHOW COLUMNS FROM ak_pengguna LIKE 'siklus_akses'")->fetch();
-        if (!$chkCol) {
-            $pdo->exec("ALTER TABLE ak_pengguna ADD COLUMN siklus_akses VARCHAR(100) NOT NULL DEFAULT 'semua' AFTER nama_lengkap");
+        // PostgreSQL-compatible check; do not use MySQL SHOW COLUMNS / AFTER syntax.
+        $chkCol = $pdo->prepare(
+            "SELECT 1
+             FROM information_schema.columns
+             WHERE table_schema = current_schema()
+               AND table_name = 'ak_pengguna'
+               AND column_name = 'siklus_akses'
+             LIMIT 1"
+        );
+        $chkCol->execute();
+        if (!$chkCol->fetchColumn()) {
+            $pdo->exec("ALTER TABLE ak_pengguna ADD COLUMN IF NOT EXISTS siklus_akses VARCHAR(100) NOT NULL DEFAULT 'semua'");
         }
         $seedAccounts = [
             ['ppic',       'password', 'Produksi / PPIC',              9,  'produksi'],
@@ -120,7 +129,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         } catch (Throwable $e) {
-            $error = 'Database error: ' . $e->getMessage() . ' (Pastikan sia_mulia_flow.sql terbaru sudah ter-import penuh).';
+            error_log('MuliaFlow login database error: ' . $e->getMessage());
+            $error = 'Terjadi kesalahan saat memproses login. Periksa konfigurasi database dan Runtime Logs.';
         }
     }
 }
