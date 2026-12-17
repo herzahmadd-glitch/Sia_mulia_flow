@@ -5,6 +5,47 @@ $pdo = getPDO();
 $flashData = flash();
 $userActive = function_exists('currentUser') ? currentUser() : ($user ?? null);
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'allocate_existing') {
+    try {
+        verifyCsrf();
+        $queueId = (int)($_POST['queue_id'] ?? 0);
+        $noPerintah = trim($_POST['no_perintah'] ?? '');
+        $qtyAlokasi = filter_var($_POST['qty_alokasi'] ?? null, FILTER_VALIDATE_FLOAT);
+        $uid = (int)($userActive['id_user'] ?? ($user['id_user'] ?? 0));
+        if ($queueId <= 0 || $noPerintah === '' || $qtyAlokasi === false || $qtyAlokasi <= 0 || $uid <= 0) {
+            throw new RuntimeException('Pilih permintaan, perintah produksi, dan jumlah alokasi yang valid.');
+        }
+        $pdo->beginTransaction();
+        $q = $pdo->prepare("SELECT * FROM sia_permintaan_produksi_so WHERE id=? FOR UPDATE");
+        $q->execute([$queueId]);
+        $request = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$request || empty($request['id_barang_produksi'])) {
+            throw new RuntimeException('Permintaan PPIC tidak ditemukan atau produk belum dipetakan.');
+        }
+        $orderQ = $pdo->prepare("SELECT no_perintah,id_barang FROM pr_perintah_produksi WHERE no_perintah=? FOR UPDATE");
+        $orderQ->execute([$noPerintah]);
+        $order = $orderQ->fetch(PDO::FETCH_ASSOC);
+        if (!$order || (string)$order['id_barang'] !== (string)$request['id_barang_produksi']) {
+            throw new RuntimeException('Produk perintah produksi tidak cocok dengan produk pada permintaan SO.');
+        }
+        $exists = $pdo->prepare("SELECT 1 FROM sia_alokasi_produksi_so WHERE id_permintaan=? AND no_perintah=?");
+        $exists->execute([$queueId,$noPerintah]);
+        if ($exists->fetchColumn()) {
+            throw new RuntimeException('Perintah produksi ini sudah dialokasikan ke permintaan SO tersebut.');
+        }
+        $ins = $pdo->prepare("INSERT INTO sia_alokasi_produksi_so (id_permintaan,no_perintah,qty_alokasi,dibuat_oleh) VALUES (?,?,?,?)");
+        $ins->execute([$queueId,$noPerintah,$qtyAlokasi,$uid]);
+        $upd = $pdo->prepare("UPDATE sia_permintaan_produksi_so SET status='PERINTAH_DIBUAT', no_perintah=COALESCE(no_perintah,?), diperbarui_pada=CURRENT_TIMESTAMP WHERE id=?");
+        $upd->execute([$noPerintah,$queueId]);
+        $pdo->commit();
+        flash("Alokasi {$qtyAlokasi} unit dari {$noPerintah} berhasil ditambahkan ke {$request['no_so']}.");
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        flash($e->getMessage(), 'error');
+    }
+    header('Location: index.php?page=permintaan-ppic'); exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         verifyCsrf();
@@ -58,6 +99,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: index.php?page=permintaan-ppic'); exit;
 }
 
+$availableOrders = $pdo->query("SELECT pp.no_perintah, pp.id_barang, pp.qty_rencana, j.nama_produk
+    FROM pr_perintah_produksi pp
+    JOIN pr_barang_jadi j ON j.id_barang=pp.id_barang
+    WHERE pp.status_persetujuan <> 'Ditolak'
+    ORDER BY pp.no_perintah DESC")->fetchAll(PDO::FETCH_ASSOC);
+
 $rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_barang, b.satuan, j.nama_produk,
     (SELECT string_agg(a.no_perintah || ' (' || a.qty_alokasi::text || ')', ', ' ORDER BY a.no_perintah)
      FROM sia_alokasi_produksi_so a WHERE a.id_permintaan=q.id) AS daftar_alokasi
@@ -83,7 +130,16 @@ $rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_bara
 <td><?= h($r['daftar_alokasi'] ?: 'Belum ada alokasi') ?></td>
 <td><?= h($r['status']) ?></td><td>
 <?php if ($r['status']==='PERLU_PPIC'): ?><form method="post" action="index.php?page=permintaan-ppic" class="form-grid" style="min-width:220px"><?= csrfField() ?><input type="hidden" name="queue_id" value="<?= (int)$r['id'] ?>"><label class="form-field"><span>Mulai</span><input class="form-control" type="date" name="tanggal_mulai" value="<?= date('Y-m-d') ?>" required></label><label class="form-field"><span>Selesai</span><input class="form-control" type="date" name="tanggal_selesai" value="<?= date('Y-m-d',strtotime('+2 days')) ?>" required></label><button class="button button-primary" type="submit">Buat Perintah Produksi</button></form>
-<?php elseif ($r['status']==='PERINTAH_DIBUAT'): ?><?= h($r['no_perintah']) ?>
+<?php elseif ($r['status']==='PERINTAH_DIBUAT'): ?>
+    <form method="post" action="index.php?page=permintaan-ppic" class="form-grid" style="min-width:230px">
+    <?= csrfField() ?><input type="hidden" name="action" value="allocate_existing"><input type="hidden" name="queue_id" value="<?= (int)$r['id'] ?>">
+    <label class="form-field"><span>Tambah alokasi perintah</span><select class="form-control" name="no_perintah" required><option value="">-- Pilih perintah --</option>
+    <?php foreach ($availableOrders as $ao): if ((string)$ao['id_barang'] !== (string)$r['id_barang_produksi']) continue; ?>
+    <option value="<?= h($ao['no_perintah']) ?>"><?= h($ao['no_perintah']) ?> · <?= h($ao['nama_produk']) ?> · rencana <?= formatQuantity($ao['qty_rencana']) ?></option>
+    <?php endforeach; ?></select></label>
+    <label class="form-field"><span>Qty alokasi (satuan produksi)</span><input class="form-control" type="number" name="qty_alokasi" min="0.001" step="0.001" required></label>
+    <button class="button button-secondary" type="submit">Tambah Alokasi</button></form>
+    <small class="muted">Alokasi dibatasi trigger berdasarkan kapasitas perintah/QC.</small>
 <?php elseif ($r['status']==='TIDAK_DIPETAKAN'): ?>Lengkapi Integrasi Persediaan
 <?php else: ?>Stok / produksi terbuka mencukupi<?php endif; ?></td></tr><?php endforeach; ?>
 </tbody></table></div></section>
