@@ -31,8 +31,8 @@ try {
     );
 
     $pdo->exec('SET search_path TO public');
-
 } catch (Throwable $e) {
+<<<<<<< HEAD
     if (!headers_sent()) {
         http_response_code(503);
     }
@@ -40,3 +40,9 @@ try {
     error_log('MuliaFlow PostgreSQL connection failed: ' . $e->getMessage());
     exit('Database MuliaFlow belum tersambung. Periksa konfigurasi dan Runtime Logs.');
 }
+=======
+    http_response_code(503);
+    error_log('MuliaFlow DB Error: ' . $e->getMessage());
+    exit('Database MuliaFlow belum tersambung.');
+}
+>>>>>>> a60c374 (Fix config/database.php)
