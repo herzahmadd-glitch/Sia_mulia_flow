@@ -1,25 +1,22 @@
 <?php
-// Pastikan kolom manual ada pada pay_detail_gaji
+// Pastikan kolom tambahan tersedia dengan DDL PostgreSQL yang aman diulang.
+// Tidak menghapus atau mengubah isi data yang sudah ada.
 try {
-    $chkManual = mysqli_query($conn, "SHOW COLUMNS FROM pay_detail_gaji LIKE 'manual'");
-    if ($chkManual && mysqli_num_rows($chkManual) === 0) {
-        mysqli_query($conn, "ALTER TABLE pay_detail_gaji ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0");
+    $pdo = $GLOBALS['pdo'] ?? null;
+    if ($pdo instanceof PDO) {
+        $pdo->exec("ALTER TABLE public.pay_detail_gaji ADD COLUMN IF NOT EXISTS manual SMALLINT NOT NULL DEFAULT 0");
+        $pdo->exec("ALTER TABLE public.pay_jurnal_gaji ADD COLUMN IF NOT EXISTS keterangan VARCHAR(255) DEFAULT NULL");
+        $pdo->exec("ALTER TABLE public.pay_jurnal_gaji ADD COLUMN IF NOT EXISTS total_debit NUMERIC(18,2) NOT NULL DEFAULT 0");
+        $pdo->exec("ALTER TABLE public.pay_jurnal_gaji ADD COLUMN IF NOT EXISTS total_kredit NUMERIC(18,2) NOT NULL DEFAULT 0");
     }
-    foreach ([
-        'keterangan' => "ALTER TABLE pay_jurnal_gaji ADD COLUMN keterangan VARCHAR(255) DEFAULT NULL",
-        'total_debit' => "ALTER TABLE pay_jurnal_gaji ADD COLUMN total_debit DOUBLE NOT NULL DEFAULT 0",
-        'total_kredit' => "ALTER TABLE pay_jurnal_gaji ADD COLUMN total_kredit DOUBLE NOT NULL DEFAULT 0",
-    ] as $col => $ddl) {
-        $chk = mysqli_query($conn, "SHOW COLUMNS FROM pay_jurnal_gaji LIKE '$col'");
-        if ($chk && mysqli_num_rows($chk) === 0) {
-            mysqli_query($conn, $ddl);
-        }
-    }
-} catch (Throwable $ignored) {}
+} catch (Throwable $e) {
+    // Biarkan error tercatat; halaman akan menampilkan error DB bila skema belum siap.
+    error_log('Payroll schema check failed: ' . $e->getMessage());
+}
 // Mesin hitung & sinkronisasi: dipakai bersama oleh semua halaman.
 
 function periodeAktif() {
-    return row("SELECT * FROM pay_periode_gaji WHERE status='Berjalan' AND CURDATE() BETWEEN tanggal_mulai AND tanggal_akhir LIMIT 1")
+    return row("SELECT * FROM pay_periode_gaji WHERE status='Berjalan' AND CURRENT_DATE BETWEEN tanggal_mulai AND tanggal_akhir LIMIT 1")
         ?: row("SELECT * FROM pay_periode_gaji WHERE status='Berjalan' ORDER BY tahun DESC, bulan DESC LIMIT 1")
         ?: row("SELECT * FROM pay_periode_gaji ORDER BY tahun DESC, bulan DESC LIMIT 1");
 }
@@ -137,10 +134,12 @@ function sinkronDokumen($id) {
     }
     // Total header selalu = jumlah rincian (arsip lama tanpa rincian dibiarkan)
     if (bisaDiubah($d) || val("SELECT COUNT(*) FROM pay_detail_gaji WHERE id_daftar_gaji=?", [$id])) {
-        q("UPDATE pay_daftar_gaji d,
-             (SELECT COALESCE(SUM(bruto),0) b, COALESCE(SUM(pph21+bpjs+potongan_lain),0) p, COALESCE(SUM(gaji_bersih),0) n
-              FROM pay_detail_gaji WHERE id_daftar_gaji=?) s
-           SET d.total_bruto=s.b, d.total_potongan=s.p, d.total_bersih=s.n WHERE d.id_daftar_gaji=?", [$id, $id]);
+        q("UPDATE pay_daftar_gaji AS d
+           SET total_bruto=s.b, total_potongan=s.p, total_bersih=s.n
+           FROM (SELECT COALESCE(SUM(bruto),0) b, COALESCE(SUM(pph21+bpjs+potongan_lain),0) p,
+                        COALESCE(SUM(gaji_bersih),0) n
+                 FROM pay_detail_gaji WHERE id_daftar_gaji=?) AS s
+           WHERE d.id_daftar_gaji=?", [$id, $id]);
     }
     return ambilDokumen($id);
 }
@@ -169,7 +168,7 @@ function sinkronJurnal($d) {
 
     if (!$j) {
         $no = sprintf('JU-%04d%02d-%04d', $d['tahun'], $d['bulan'], $id);
-        q("INSERT INTO pay_jurnal_gaji (id_daftar_gaji, tanggal, no_jurnal, status, keterangan) VALUES (?, CURDATE(), ?, 'Draft', ?)",
+        q("INSERT INTO pay_jurnal_gaji (id_daftar_gaji, tanggal, no_jurnal, status, keterangan) VALUES (?, CURRENT_DATE, ?, 'Draft', ?)",
           [$id, $no, 'Jurnal Gaji Periode ' . namaPeriode($d)]);
         $j = row("SELECT * FROM pay_jurnal_gaji WHERE id_daftar_gaji=? ORDER BY id_jurnal DESC LIMIT 1", [$id]);
     }
