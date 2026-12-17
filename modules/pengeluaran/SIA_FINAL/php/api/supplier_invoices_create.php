@@ -98,7 +98,7 @@ try {
     $stmt = $pdo->prepare("
         SELECT employee_id
         FROM pg_employees
-        WHERE employee_id = ? AND is_active = 1
+        WHERE employee_id = ? AND is_active IS TRUE
     ");
 
     $stmt->execute([$createdBy]);
