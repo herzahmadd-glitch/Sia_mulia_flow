@@ -53,33 +53,26 @@ if (!function_exists('sia_register_mysql_session_handler')) {
             public function close(): bool { return true; }
 
             public function read(string $id): string|false {
-                $st = $this->pdo->prepare('SELECT data FROM public.sia_sessions WHERE id = ? LIMIT 1');
+                $st = $this->pdo->prepare('SELECT encode(data, 'base64') AS data FROM public.sia_sessions WHERE id = ? LIMIT 1');
                 $st->execute([$id]);
                 $row = $st->fetch();
                 if (!$row) {
                     return '';
                 }
-                // PDO_PGSQL may return BYTEA as a stream resource. Casting that
-                // resource to string produces "Resource id #...", corrupting
-                // PHP's serialized session payload and causing decode warnings.
-                $payload = $row['data'];
-                if (is_resource($payload)) {
-                    $payload = stream_get_contents($payload);
-                }
-                return is_string($payload) ? $payload : '';
+                // Read BYTEA through PostgreSQL base64 encoding so the PHP
+                // session payload is returned as exact bytes on every PDO build.
+                $payload = base64_decode((string)$row['data'], true);
+                return $payload === false ? '' : $payload;
             }
 
             public function write(string $id, string $data): bool {
                 $st = $this->pdo->prepare(
                     'INSERT INTO public.sia_sessions (id, data, last_access)
-                     VALUES (?, ?, ?)
+                     VALUES (?, decode(?, \'base64\'), ?)
                      ON CONFLICT (id) DO UPDATE
                      SET data = EXCLUDED.data, last_access = EXCLUDED.last_access'
                 );
-                $st->bindValue(1, $id, PDO::PARAM_STR);
-                $st->bindValue(2, $data, PDO::PARAM_LOB);
-                $st->bindValue(3, time(), PDO::PARAM_INT);
-                return $st->execute();
+                return $st->execute([$id, base64_encode($data), time()]);
             }
 
             public function destroy(string $id): bool {
