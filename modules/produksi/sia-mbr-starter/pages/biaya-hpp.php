@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $stmt = $pdo->prepare("
                 INSERT INTO pr_biaya_produksi (no_perintah, jenis_biaya, keterangan, jumlah_biaya, tanggal_catat, id_user_akuntansi)
-                VALUES (:prd, :jenis, :ket, :jml, CURDATE(), :uid)
+                VALUES (:prd, :jenis, :ket, :jml, CURRENT_DATE, :uid)
             ");
             $stmt->execute([
                 ':prd' => $noPerintah,
@@ -115,10 +115,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([':unit' => $hppUnit, ':brg' => $pp['id_barang']]);
 
             $pdo->prepare("
-                UPDATE pr_mutasi_stok m
-                JOIN pr_penerimaan_barang_jadi p ON p.no_pbj = m.no_referensi
-                SET m.nilai_mutasi = ROUND(m.qty * :total / :qty, 2)
-                WHERE p.no_perintah = :prd AND p.status_persetujuan = 'Disetujui' AND m.jenis_item = 'Barang Jadi' AND m.jenis_mutasi = 'Masuk'
+                UPDATE pr_mutasi_stok AS m
+                SET nilai_mutasi = ROUND(m.qty * :total / :qty, 2)
+                FROM pr_penerimaan_barang_jadi AS p
+                WHERE p.no_pbj = m.no_referensi
+                  AND p.no_perintah = :prd
+                  AND p.status_persetujuan = 'Disetujui'
+                  AND m.jenis_item = 'Barang Jadi'
+                  AND m.jenis_mutasi = 'Masuk'
             ")->execute([':total' => $totalHpp, ':qty' => $qty, ':prd' => $noPerintah]);
 
             $pdo->prepare("UPDATE pr_perintah_produksi SET status_produksi = 'Selesai' WHERE no_perintah = :prd")
@@ -132,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 FROM pr_penerimaan_barang_jadi p
                 JOIN sia_pemetaan_persediaan m
                   ON m.jenis_integrasi='PRODUKSI_KE_PENDAPATAN'
-                 AND m.id_sumber=p.id_barang AND m.aktif=1
+                 AND m.id_sumber=p.id_barang AND m.aktif IS TRUE
                 WHERE p.no_perintah=? AND p.status_persetujuan='Disetujui'
             ");
             $mapRows->execute([$noPerintah]);
