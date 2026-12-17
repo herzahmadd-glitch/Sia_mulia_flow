@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$request || $request['status'] !== 'PERLU_PPIC' || empty($request['id_barang_produksi'])) {
             throw new RuntimeException('Permintaan ini tidak lagi membutuhkan perintah produksi atau belum memiliki pemetaan.');
         }
-        $product = $pdo->prepare("SELECT id_barang FROM pr_barang_jadi WHERE id_barang=? AND status_aktif=1");
+        $product = $pdo->prepare("SELECT id_barang FROM pr_barang_jadi WHERE id_barang=? AND status_aktif IS TRUE");
         $product->execute([$request['id_barang_produksi']]);
         if (!$product->fetchColumn()) { throw new RuntimeException('Produk hasil pemetaan tidak ditemukan atau tidak aktif di Produksi.'); }
         $bom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang=? AND status_aktif=1 ORDER BY id_bom DESC LIMIT 1");
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lastNo = $last->fetchColumn();
         $seq = $lastNo ? ((int)substr($lastNo, -4) + 1) : 1;
         $number = $prefix . str_pad((string)$seq, 4, '0', STR_PAD_LEFT);
-        $ins = $pdo->prepare("INSERT INTO pr_perintah_produksi (no_perintah,tanggal,id_barang,id_bom,qty_rencana,tgl_mulai,tgl_selesai_rencana,status_produksi,status_persetujuan,id_user_produksi) VALUES (?,CURDATE(),?,?,?,?,?,'Direncanakan','Belum Diajukan',?)");
+        $ins = $pdo->prepare("INSERT INTO pr_perintah_produksi (no_perintah,tanggal,id_barang,id_bom,qty_rencana,tgl_mulai,tgl_selesai_rencana,status_produksi,status_persetujuan,id_user_produksi) VALUES (?,CURRENT_DATE,?,?,?,?,?,'Direncanakan','Belum Diajukan',?)");
         $ins->execute([$number,$request['id_barang_produksi'],$bomId,$qty,$start,$end,$uid]);
         $upd = $pdo->prepare("UPDATE sia_permintaan_produksi_so SET status='PERINTAH_DIBUAT',no_perintah=? WHERE id=? AND status='PERLU_PPIC'");
         $upd->execute([$number,$queueId]);
@@ -59,7 +59,7 @@ $rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_bara
     JOIN pd_sales_order so ON so.no_so=q.no_so
     JOIN pd_barang b ON b.kode_barang=q.kode_barang
     LEFT JOIN pr_barang_jadi j ON j.id_barang=q.id_barang_produksi
-    ORDER BY FIELD(q.status,'PERLU_PPIC','TIDAK_DIPETAKAN','TIDAK_PERLU_PRODUKSI','PERINTAH_DIBUAT'), q.dibuat_pada DESC")->fetchAll(PDO::FETCH_ASSOC);
+    ORDER BY CASE q.status WHEN 'PERLU_PPIC' THEN 1 WHEN 'TIDAK_DIPETAKAN' THEN 2 WHEN 'TIDAK_PERLU_PRODUKSI' THEN 3 WHEN 'PERINTAH_DIBUAT' THEN 4 ELSE 5 END, q.dibuat_pada DESC")->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <div class="welcome-row"><div><p class="eyebrow">INTEGRASI REVENUE → PRODUCTION</p><h1>Antrean Permintaan PPIC</h1><p class="muted">Kebutuhan produksi dihitung dari Sales Order, stok penjualan, perintah produksi terbuka, dan pemetaan produk. PPIC tetap meninjau sebelum membuat perintah produksi.</p></div></div>
 <?php if ($flashData): ?><div class="alert alert-<?= $flashData['type']==='error'?'error':'success' ?>"><?= h($flashData['message']) ?></div><?php endif; ?>
