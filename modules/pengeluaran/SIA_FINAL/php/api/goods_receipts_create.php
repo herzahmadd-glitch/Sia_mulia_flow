@@ -123,11 +123,26 @@ try {
 
         $poDetailId = (int)($detail['po_detail_id'] ?? 0);
 
-        $received = (float)($detail['quantity_received'] ?? 0);
-        $accepted = (float)($detail['quantity_accepted'] ?? 0);
-        $rejected = (float)($detail['quantity_rejected'] ?? 0);
+        $receivedRaw = $detail['quantity_received'] ?? null;
+        $acceptedRaw = $detail['quantity_accepted'] ?? null;
+        $rejectedRaw = $detail['quantity_rejected'] ?? null;
 
         if (
+            !is_numeric($receivedRaw) || !is_finite((float)$receivedRaw) ||
+            !is_numeric($acceptedRaw) || !is_finite((float)$acceptedRaw) ||
+            !is_numeric($rejectedRaw) || !is_finite((float)$rejectedRaw)
+        ) {
+            throw new InvalidArgumentException(
+                "Jumlah diterima, lolos QC, dan ditolak harus berupa angka yang valid."
+            );
+        }
+
+        $received = (float)$receivedRaw;
+        $accepted = (float)$acceptedRaw;
+        $rejected = (float)$rejectedRaw;
+
+        if (
+            !is_array($detail) ||
             !$poDetailId ||
             !isset($poDetails[$poDetailId]) ||
             isset($seen[$poDetailId])
