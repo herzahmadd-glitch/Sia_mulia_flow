@@ -1,5 +1,6 @@
 <?php
-// Daftarkan penyimpanan session PostgreSQL sebelum session_start().
+// Open the shared database connection once, then attach session storage to it.
+require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/session.php';
 if (function_exists('sia_register_mysql_session_handler')) {
     sia_register_mysql_session_handler();
