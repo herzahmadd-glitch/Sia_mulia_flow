@@ -10,9 +10,9 @@ try {
     if (!is_array($input)) throw new InvalidArgumentException('Data matching tidak valid.');
     $invoiceId=(int)($input['invoice_id']??0);
     $receiptId=(int)($input['receipt_id']??0);
-    $matchedBy=(int)($input['matched_by']??0);
+    $userId=(int)($_SESSION['sia_user_id']??0);
     $notes=trim($input['notes']??'');
-    if (!$invoiceId||!$receiptId||!$matchedBy) throw new InvalidArgumentException('Pilih faktur, penerimaan, dan pemeriksa.');
+    if (!$invoiceId||!$receiptId||!$userId) throw new InvalidArgumentException('Sesi login tidak valid. Silakan login kembali.');
     $pdo->beginTransaction();
     $q=$pdo->prepare("SELECT invoice_id, po_id, status, total_amount, tax_amount FROM pg_supplier_invoices WHERE invoice_id=? FOR UPDATE");
     $q->execute([$invoiceId]); $invoice=$q->fetch(PDO::FETCH_ASSOC);
@@ -23,8 +23,13 @@ try {
     if (!$receipt) throw new InvalidArgumentException('Penerimaan barang tidak ditemukan.');
     if ((int)$receipt['po_id']!==(int)$invoice['po_id']) throw new InvalidArgumentException('PO pada faktur dan penerimaan harus sama.');
     if (!in_array($receipt['status'],['DITERIMA','DITERIMA_SEBAGIAN'],true)) throw new InvalidArgumentException('Penerimaan belum selesai diperiksa QC.');
-    $q=$pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id=? AND is_active IS TRUE");
-    $q->execute([$matchedBy]); if (!$q->fetch()) throw new InvalidArgumentException('Pemeriksa tidak ditemukan atau tidak aktif.');
+    $q=$pdo->prepare("SELECT e.employee_id
+                       FROM pg_employee_user_map m
+                       JOIN pg_employees e ON e.employee_id=m.employee_id
+                       WHERE m.id_user=? AND m.is_active=TRUE AND e.is_active=1
+                       LIMIT 1");
+    $q->execute([$userId]); $matchedBy=(int)$q->fetchColumn();
+    if (!$matchedBy) throw new InvalidArgumentException('Akun login belum dipetakan ke karyawan aktif. Hubungi administrator untuk mengatur pemetaan akun-karyawan.');
     $q=$pdo->prepare("SELECT COUNT(*) FROM pg_three_way_matchings WHERE invoice_id=? AND result IN ('COCOK','PERLU_REVIEW')");
     $q->execute([$invoiceId]);
     if ((int)$q->fetchColumn()>0) throw new InvalidArgumentException('Faktur ini sudah cocok atau masih menunggu keputusan review.');
