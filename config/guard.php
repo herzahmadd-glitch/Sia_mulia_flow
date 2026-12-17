@@ -1,4 +1,17 @@
 <?php
+// Every module must use the same PostgreSQL-backed session handler as login.php.
+// Without this bootstrap, PHP falls back to local file sessions and loses the
+// authenticated session when Vercel routes the next request to another function.
+require_once __DIR__ . '/database.php';
+require_once __DIR__ . '/session.php';
+if (function_exists('sia_register_mysql_session_handler')) {
+    sia_register_mysql_session_handler();
+}
+
+// Start only after the shared handler has been registered.
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    session_start();
+}
 // The application bootstrap normally starts the session. Only start it here
 // when safe; never attempt to send session headers after page output has begun.
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
