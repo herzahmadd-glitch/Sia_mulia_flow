@@ -43,7 +43,7 @@ switch ($jenis) {
         break;
     case 'absensi':
         $head = ['NIK', 'Nama', 'Tanggal', 'Status', 'Masuk', 'Keluar', 'Jam Lembur', 'Keterangan'];
-        $data = rows("SELECT k.NIK, k.nama, DATE_FORMAT(a.tanggal,'%d/%m/%Y'), a.status_kehadiran, TIME_FORMAT(a.jam_masuk,'%H:%i'), TIME_FORMAT(a.jam_keluar,'%H:%i'), a.jam_lembur, a.keterangan
+        $data = rows("SELECT k.NIK, k.nama, TO_CHAR(a.tanggal,'DD/MM/YYYY'), a.status_kehadiran, TO_CHAR(a.jam_masuk::time,'HH24:MI'), TO_CHAR(a.jam_keluar::time,'HH24:MI'), a.jam_lembur, a.keterangan
                       FROM pay_absensi a JOIN pay_karyawan k USING(id_karyawan) JOIN pay_jabatan j USING(id_jabatan) WHERE a.tanggal BETWEEN ? AND ? AND $F ORDER BY a.tanggal, k.NIK", array_merge($rentang, $fd));
         break;
     case 'biaya_tkl':
