@@ -106,7 +106,7 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
     $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(20261217, hashtext(?))');
     $lock->execute([$period]);
     $prefix = 'JU-'.$period.'-';
-    $last = $pdo->prepare("SELECT COALESCE(MAX(substring(no_jurnal from 11)::integer),0)
+    $last = $pdo->prepare("SELECT COALESCE(MAX(substring(no_jurnal from 12)::integer),0)
         FROM ak_jurnal_umum WHERE no_jurnal LIKE ?");
     $last->execute([$prefix.'%']);
     $number = (int)$last->fetchColumn() + 1;
