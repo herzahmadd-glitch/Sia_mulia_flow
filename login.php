@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         $chkCol->execute();
         if (!$chkCol->fetchColumn()) {
-            $pdo->exec("ALTER TABLE ak_pengguna ADD COLUMN IF NOT EXISTS siklus_akses VARCHAR(100) NOT NULL DEFAULT 'semua'");
+            $pdo->exec("ALTER TABLE ak_pengguna ADD COLUMN IF NOT EXISTS siklus_akses VARCHAR(100) NOT NULL DEFAULT ''");
         }
         $seedAccounts = [
             ['ppic',       'password', 'Produksi / PPIC',              9,  'produksi'],
@@ -129,7 +129,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             $_SESSION['sia_cycle'] = $selected;
 
-            $payrollRole = in_array(strtolower($username), ['manager', 'admin', 'manajer'], true) ? 'manajer' : 'staf';
+            $roleName = strtolower((string)($account['nama_role'] ?? ''));
+            $cycleAccess = array_map('trim', explode(',', strtolower((string)$account['siklus_akses'])));
+            $isFullCycleAdmin = in_array('semua', $cycleAccess, true) || in_array('*', $cycleAccess, true);
+            $payrollRole = (strpos($roleName, 'manajer') !== false || $isFullCycleAdmin) ? 'manajer' : 'staf';
             $_SESSION['user'] = [
                 'id_user'      => (int)$account['id_user'],
                 'username'     => $account['username'],
