@@ -63,8 +63,9 @@ try {
         throw new InvalidArgumentException("Purchase Order tidak ditemukan.");
     }
 
+    // Barang tidak boleh diterima dari PO yang masih berupa draft.
+    // Penerimaan hanya dapat dilakukan setelah PO disetujui atau dikirim.
     if (!in_array($po['status'], [
-        'DRAFT',
         'DISETUJUI',
         'DIKIRIM',
         'SEBAGIAN_DITERIMA'
