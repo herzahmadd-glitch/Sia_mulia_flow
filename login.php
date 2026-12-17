@@ -140,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Administrator Sistem (role 16) tidak diberi hak transaksi payroll.
             $payrollRole = (strpos($roleName, 'manajer') !== false)
                 ? 'manajer'
-                : ((strpos($roleName, 'staff') !== false || strpos($roleName, 'staf') !== false)
+                : ((strpos($roleName, 'hrd') !== false || strpos($roleName, 'msdm') !== false)
                     ? 'staf'
                     : 'none');
             $_SESSION['user'] = [
