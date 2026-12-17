@@ -115,10 +115,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Ambil detail barang dan kunci stok
+            // Kunci saldo barang. Surat Jalan berstatus Siap kirim menjadi
+            // reservasi stok aktif sampai dikirim atau dibatalkan.
             $stmtDetail = $pdo->prepare("
                 SELECT
                     sod.kode_barang,
-                    sod.qty,
+                    SUM(sod.qty) AS qty,
                     b.nama_barang,
                     b.satuan,
                     b.stok,
@@ -127,7 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INNER JOIN pd_barang b
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
-                FOR UPDATE
+                GROUP BY sod.kode_barang, b.nama_barang, b.satuan, b.stok, b.harga_standar
+                ORDER BY sod.kode_barang
+                FOR UPDATE OF b
             ");
 
             $stmtDetail->execute([$noSO]);
@@ -143,14 +147,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $qty = (float)$barang['qty'];
                 $stok = (float)$barang['stok'];
 
-                if ($stok < $qty) {
+                $stmtReservasi = $pdo->prepare("
+                    SELECT COALESCE(SUM(sod.qty), 0)
+                    FROM pd_surat_jalan sj
+                    INNER JOIN pd_sales_order_detail sod ON sod.no_so = sj.no_so
+                    WHERE sj.status = 'Siap kirim'
+                      AND sod.kode_barang = ?
+                ");
+                $stmtReservasi->execute([$barang['kode_barang']]);
+                $qtyTerreservasi = (float)$stmtReservasi->fetchColumn();
+                $tersedia = max(0, $stok - $qtyTerreservasi);
+
+                if ($tersedia + 0.0005 < $qty) {
                     throw new Exception(
-                        'Stok ' . $barang['nama_barang'] .
+                        'Stok bebas ' . $barang['nama_barang'] .
                         ' tidak mencukupi. Dibutuhkan ' .
                         number_format($qty, 3, ',', '.') . ' ' .
                         $barang['satuan'] .
-                        ', tersedia ' .
-                        number_format($stok, 3, ',', '.') . ' ' .
+                        ', stok fisik ' . number_format($stok, 3, ',', '.') .
+                        ', sudah direservasi ' . number_format($qtyTerreservasi, 3, ',', '.') .
+                        ', tersedia ' . number_format($tersedia, 3, ',', '.') . ' ' .
                         $barang['satuan'] . '.'
                     );
                 }
@@ -252,10 +268,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Kunci data stok barang
+            // Ambil total per barang agar beberapa baris produk yang sama
+            // tidak lolos validasi stok secara terpisah.
             $stmtDetail = $pdo->prepare("
                 SELECT
                     sod.kode_barang,
-                    sod.qty,
+                    SUM(sod.qty) AS qty,
                     b.nama_barang,
                     b.satuan,
                     b.stok,
@@ -264,7 +282,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INNER JOIN pd_barang b
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
-                FOR UPDATE
+                GROUP BY sod.kode_barang, b.nama_barang, b.satuan, b.stok, b.harga_standar
+                ORDER BY sod.kode_barang
+                FOR UPDATE OF b
             ");
 
             $stmtDetail->execute([$suratJalan['no_so']]);
@@ -276,13 +296,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Periksa semua stok sebelum dikurangi
             foreach ($detailBarang as $barang) {
+                // Pastikan stok fisik masih menutup seluruh reservasi aktif,
+                // termasuk Surat Jalan yang sedang diproses.
+                $stmtReservasi = $pdo->prepare("
+                    SELECT COALESCE(SUM(sod.qty), 0)
+                    FROM pd_surat_jalan sj
+                    INNER JOIN pd_sales_order_detail sod ON sod.no_so = sj.no_so
+                    WHERE sj.status = 'Siap kirim'
+                      AND sod.kode_barang = ?
+                ");
+                $stmtReservasi->execute([$barang['kode_barang']]);
+                $totalReservasi = (float)$stmtReservasi->fetchColumn();
 
-                if ((float)$barang['stok'] < (float)$barang['qty']) {
+                if ((float)$barang['stok'] + 0.0005 < $totalReservasi) {
                     throw new Exception(
                         'Stok ' . $barang['nama_barang'] .
-                        ' tidak cukup untuk dikirim. Stok tersedia ' .
+                        ' tidak lagi mencukupi seluruh reservasi Surat Jalan. Stok fisik ' .
                         number_format((float)$barang['stok'], 3, ',', '.') .
-                        ' ' . $barang['satuan'] . '.'
+                        ', total reservasi ' . number_format($totalReservasi, 3, ',', '.') .
+                        ' ' . $barang['satuan'] . '. Periksa penyesuaian stok terlebih dahulu.'
                     );
                 }
             }
