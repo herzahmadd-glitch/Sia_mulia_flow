@@ -36,11 +36,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'alloc
         if ($alreadyAllocated + $qtyAlokasi > $maxRequestQty + 0.0005) {
             throw new RuntimeException('Alokasi melebihi kebutuhan produksi untuk Sales Order ini. Sisa alokasi: ' . max(0, $maxRequestQty - $alreadyAllocated));
         }
-        $orderQ = $pdo->prepare("SELECT no_perintah,id_barang,status_persetujuan FROM pr_perintah_produksi WHERE no_perintah=? FOR UPDATE");
+        // Kunci satu perintah produksi, lalu validasi keberadaan, produk, dan statusnya.
+        $orderQ = $pdo->prepare(
+            "SELECT no_perintah, id_barang, status_persetujuan
+             FROM pr_perintah_produksi
+             WHERE no_perintah = ?
+             FOR UPDATE"
+        );
         $orderQ->execute([$noPerintah]);
         $order = $orderQ->fetch(PDO::FETCH_ASSOC);
-        if (!$order || (string)$order['id_barang'] !== (string)$request['id_barang_produksi'] || ($order['status_persetujuan'] ?? '') === 'Ditolak') {
-            throw new RuntimeException('Perintah produksi tidak ditemukan, ditolak, atau produknya tidak cocok dengan permintaan SO.');
+
+        $orderNotFound = !$order;
+        $wrongProduct = $order && (string)$order['id_barang'] !== (string)$request['id_barang_produksi'];
+        $rejectedOrder = $order && ($order['status_persetujuan'] ?? '') === 'Ditolak';
+        if ($orderNotFound || $wrongProduct || $rejectedOrder) {
+            throw new RuntimeException(
+                'Perintah produksi tidak ditemukan, ditolak, atau produknya tidak cocok dengan permintaan SO.'
+            );
         }
         $exists = $pdo->prepare("SELECT 1 FROM sia_alokasi_produksi_so WHERE id_permintaan=? AND no_perintah=?");
         $exists->execute([$queueId,$noPerintah]);
