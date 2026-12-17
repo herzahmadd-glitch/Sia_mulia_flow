@@ -35,7 +35,7 @@ function bomUsedCount(PDO $pdo, int $idBom): int
 /** Nonaktifkan versi aktif lain milik produk yang sama; kembalikan jumlah yang dinonaktifkan. */
 function bomDeactivateOthers(PDO $pdo, int $idBom, string $idBarang): int
 {
-    $s = $pdo->prepare('UPDATE pr_bom SET status_aktif IS FALSE WHERE id_barang = :b AND id_bom <> :i AND status_aktif IS TRUE');
+    $s = $pdo->prepare('UPDATE pr_bom SET status_aktif = FALSE WHERE id_barang = :b AND id_bom <> :i AND status_aktif IS TRUE');
     $s->execute([':b' => $idBarang, ':i' => $idBom]);
     return $s->rowCount();
 }
