@@ -74,6 +74,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($qtySudahDiterima + (float) $pbj['qty_diterima'] > $qtyLolosQc) {
                     throw new RuntimeException('Qty PBJ melebihi total hasil produksi yang lolos QC.');
                 }
+
+                // PBJ dari perintah yang sudah dialokasikan wajib memiliki distribusi penuh ke SO.
+                $hasAllocQ = $pdo->prepare("SELECT COUNT(*) FROM sia_alokasi_produksi_so WHERE no_perintah=?");
+                $hasAllocQ->execute([$pbj['no_perintah']]);
+                $allocationCount = (int)$hasAllocQ->fetchColumn();
+                if ($allocationCount > 0) {
+                    $distributionQ = $pdo->prepare("SELECT d.id_alokasi, SUM(d.qty_distribusi) AS qty
+                        FROM sia_distribusi_pbj_alokasi d
+                        WHERE d.no_pbj=? GROUP BY d.id_alokasi ORDER BY d.id_alokasi");
+                    $distributionQ->execute([$noPbj]);
+                    $distributionRows = $distributionQ->fetchAll(PDO::FETCH_ASSOC);
+                    $distributedTotal = array_sum(array_map(static fn($r) => (float)$r['qty'], $distributionRows));
+                    if (!$distributionRows || abs($distributedTotal - (float)$pbj['qty_diterima']) > 0.0005) {
+                        throw new RuntimeException('PBJ belum didistribusikan penuh ke alokasi SO. Periksa distribusi sebelum persetujuan.');
+                    }
+                    $updateAllocationReceived = $pdo->prepare("UPDATE sia_alokasi_produksi_so
+                        SET qty_diterima=qty_diterima+?, diperbarui_pada=CURRENT_TIMESTAMP
+                        WHERE id_alokasi=? AND qty_diterima+? <= qty_alokasi");
+                    foreach ($distributionRows as $distribution) {
+                        $distributedQty = (float)$distribution['qty'];
+                        $updateAllocationReceived->execute([$distributedQty,(int)$distribution['id_alokasi'],$distributedQty]);
+                        if ($updateAllocationReceived->rowCount() !== 1) {
+                            throw new RuntimeException('Distribusi PBJ melebihi sisa alokasi SO.');
+                        }
+                    }
+                }
             }
 
             $pdo->prepare("UPDATE pr_penerimaan_barang_jadi SET status_persetujuan = :st, id_user_penyetuju = :uid, tgl_persetujuan = NOW() WHERE no_pbj = :no")
