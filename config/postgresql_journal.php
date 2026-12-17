@@ -105,8 +105,8 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
     // Kunci nomor dokumen per periode untuk mencegah nomor jurnal ganda pada transaksi bersamaan.
     $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(20261217, hashtext(?))');
     $lock->execute([$period]);
-    $prefix = 'JU-'.$period.'-';
-    $last = $pdo->prepare("SELECT COALESCE(MAX(substring(no_jurnal from 12)::integer),0)
+    $prefix = 'JU-'.str_replace('-', '', $period).'-';
+    $last = $pdo->prepare("SELECT COALESCE(MAX(substring(no_jurnal from 11)::integer),0)
         FROM ak_jurnal_umum WHERE no_jurnal LIKE ?");
     $last->execute([$prefix.'%']);
     $number = (int)$last->fetchColumn() + 1;
