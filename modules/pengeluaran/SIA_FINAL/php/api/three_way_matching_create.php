@@ -29,17 +29,19 @@ try {
     $q->execute([$invoiceId]);
     if ((int)$q->fetchColumn()>0) throw new InvalidArgumentException('Faktur ini sudah cocok atau masih menunggu keputusan review.');
 
-    // received_quantity pada detail PO menyimpan akumulasi barang yang lolos QC
-    // dari seluruh penerimaan, bukan hanya dari satu LPB yang dipilih sebagai referensi.
+    // Cocokkan kuantitas faktur dengan barang yang lolos QC pada LPB
+    // yang dipilih, bukan akumulasi penerimaan dari LPB lain.
     $q=$pdo->prepare("SELECT id.po_detail_id, id.quantity AS invoice_qty, id.unit_price AS invoice_price,
                              pod.quantity AS ordered_qty, pod.unit_price AS po_price,
-                             pod.received_quantity AS accepted_qty,
+                             COALESCE(grd.quantity_accepted, 0) AS accepted_qty,
                              po.subtotal AS po_subtotal, po.tax_amount AS po_tax_amount
                       FROM pg_invoice_details id
                       JOIN pg_purchase_order_details pod ON pod.po_detail_id=id.po_detail_id
                       JOIN pg_purchase_orders po ON po.po_id=pod.po_id
+                      LEFT JOIN pg_goods_receipt_details grd
+                        ON grd.po_detail_id=pod.po_detail_id AND grd.receipt_id=?
                       WHERE id.invoice_id=? AND pod.po_id=?");
-    $q->execute([$invoiceId,$invoice['po_id']]); $lines=$q->fetchAll(PDO::FETCH_ASSOC);
+    $q->execute([$receiptId,$invoiceId,$invoice['po_id']]); $lines=$q->fetchAll(PDO::FETCH_ASSOC);
     if (!$lines) throw new InvalidArgumentException('Detail faktur tidak ditemukan.');
     $expectedSubtotal=0.0; $actualSubtotal=0.0;
     $poSubtotal=(float)$lines[0]['po_subtotal'];
