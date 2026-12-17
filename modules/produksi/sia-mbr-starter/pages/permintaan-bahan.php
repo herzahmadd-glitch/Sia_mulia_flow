@@ -251,9 +251,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Bahan yang dikeluarkan langsung dibebankan ke perintah produksi.
                     $costIns = $pdo->prepare("INSERT INTO pr_biaya_produksi
                         (no_perintah, jenis_biaya, keterangan, jumlah_biaya, tanggal_catat, id_user_akuntansi)
-                        VALUES (?, 'BB', ?, ?, CURRENT_DATE, ?)");
+                        VALUES (?, 'BB', ?, ?, CURRENT_DATE, ?) RETURNING id_biaya");
                     $costIns->execute([$pbHeader['no_perintah'], 'Pemakaian bahan ' . $noPb . ' / ' . $item['id_bahan'], $nilaiMutasi, $uid]);
-                    $costId = (int)$pdo->lastInsertId();
+                    $costId = (int)$costIns->fetchColumn();
                     $auditCost = $pdo->prepare("INSERT INTO sia_integrasi_bb_produksi (no_pb, id_bahan, id_biaya, no_perintah, nilai_bb) VALUES (?,?,?,?,?)");
                     $auditCost->execute([$noPb, $item['id_bahan'], $costId, $pbHeader['no_perintah'], $nilaiMutasi]);
                 }
