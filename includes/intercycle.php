@@ -45,9 +45,21 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
             }
             $factor = (float)$map['faktor_konversi'];
             if ($factor <= 0) { throw new RuntimeException('Faktor konversi pemetaan persediaan tidak valid.'); }
-            $open = $pdo->prepare("SELECT COALESCE(SUM(qty_rencana),0) FROM pr_perintah_produksi
-                WHERE id_barang=? AND status_produksi NOT IN ('Selesai') AND status_persetujuan <> 'Ditolak'");
-            $open->execute([$map['id_barang_produksi']]);
+            // Hitung produksi terbuka hanya dari alokasi yang terhubung ke
+            // baris permintaan SO ini. Jangan mengurangi seluruh perintah produksi
+            // produk yang sama karena bisa jadi milik Sales Order lain.
+            $open = $pdo->prepare("
+                SELECT COALESCE(SUM(a.qty_alokasi - a.qty_diterima), 0)
+                FROM sia_permintaan_produksi_so q
+                INNER JOIN sia_alokasi_produksi_so a
+                    ON a.id_permintaan = q.id
+                INNER JOIN pr_perintah_produksi pp
+                    ON pp.no_perintah = a.no_perintah
+                WHERE q.no_so = ?
+                  AND q.id_detail_so = ?
+                  AND pp.status_persetujuan <> 'Ditolak'
+            ");
+            $open->execute([$noSO, $line['id_detail']]);
             $openTarget = (float)$open->fetchColumn() * $factor;
             $stock = (float)$map['stok'];
             $needed = max(0, (float)$line['qty'] - $stock - $openTarget);
