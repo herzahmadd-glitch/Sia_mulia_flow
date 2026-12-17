@@ -17,16 +17,22 @@ try {
     $decision=$input['decision']??''; $notes=trim($input['notes']??'');
     if(!$paymentId||!$approverId||!in_array($decision,['DISETUJUI','DITOLAK'],true)) throw new InvalidArgumentException('Pilihan approval tidak valid.');
     $pdo->beginTransaction();
-    $q=$pdo->prepare("SELECT p.payment_id,p.status,pa.approval_id,pa.approver_id,pa.decision FROM pg_payable_payments p JOIN pg_payment_approvals pa ON pa.payment_id=p.payment_id WHERE p.payment_id=? FOR UPDATE");
-    $q->execute([$paymentId]); $row=$q->fetch(PDO::FETCH_ASSOC);
-    if(!$row) throw new InvalidArgumentException('Voucher pembayaran tidak ditemukan.');
+    // Lock voucher separately, then require exactly one approval assignment.
+    $q=$pdo->prepare("SELECT payment_id,status FROM pg_payable_payments WHERE payment_id=? FOR UPDATE");
+    $q->execute([$paymentId]); $payment=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$payment) throw new InvalidArgumentException('Voucher pembayaran tidak ditemukan.');
+
+    $q=$pdo->prepare("SELECT approval_id,approver_id,decision FROM pg_payment_approvals WHERE payment_id=? FOR UPDATE");
+    $q->execute([$paymentId]); $approvalRows=$q->fetchAll(PDO::FETCH_ASSOC);
+    if(count($approvalRows)!==1) throw new InvalidArgumentException('Voucher harus memiliki tepat satu penugasan approval. Hubungi administrator untuk pemeriksaan data.');
+    $row=$approvalRows[0];
     if((int)$row['approver_id']!==$approverId) throw new InvalidArgumentException('Hanya approver yang ditunjuk yang dapat memutuskan voucher ini.');
-    if($row['status']!=='MENUNGGU_APPROVAL'||$row['decision']!=='MENUNGGU') throw new InvalidArgumentException('Voucher sudah diproses.');
+    if($payment['status']!=='MENUNGGU_APPROVAL'||$row['decision']!=='MENUNGGU') throw new InvalidArgumentException('Voucher sudah diproses.');
     if($decision==='DITOLAK' && $notes==='') throw new InvalidArgumentException('Alasan penolakan wajib diisi.');
     $active=$pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id=? AND is_active IS TRUE");
     $active->execute([$approverId]);
     if(!$active->fetch()) throw new InvalidArgumentException('Approver sudah tidak aktif atau tidak ditemukan.');
     $q=$pdo->prepare("UPDATE pg_payment_approvals SET decision=?,decision_at=NOW(),notes=? WHERE approval_id=?"); $q->execute([$decision,$notes?:null,$row['approval_id']]);
-    $q=$pdo->prepare("UPDATE pg_payable_payments SET status=? WHERE payment_id=?"); $q->execute([$decision,$paymentId]);
+    $q=$pdo->prepare("UPDATE pg_payable_payments SET status=? WHERE payment_id=? AND status='MENUNGGU_APPROVAL'"); $q->execute([$decision,$paymentId]); if($q->rowCount()!==1) throw new RuntimeException('Status voucher berubah. Muat ulang sebelum mencoba lagi.');
     $pdo->commit(); echo json_encode(['success'=>true,'message'=>'Keputusan approval berhasil disimpan.']);
 } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); http_response_code(400); echo json_encode(['success'=>false,'message'=>$e->getMessage()]); }
