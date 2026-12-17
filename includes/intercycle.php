@@ -23,14 +23,14 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
         $upsert = $pdo->prepare("INSERT INTO sia_permintaan_produksi_so
             (no_so,id_detail_so,kode_barang,id_barang_produksi,qty_pesanan,stok_tersedia,qty_perintah_terbuka,qty_kebutuhan_produksi,faktor_konversi,status)
             VALUES (?,?,?,?,?,?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE
-              id_barang_produksi=IF(status='PERINTAH_DIBUAT',id_barang_produksi,VALUES(id_barang_produksi)),
-              qty_pesanan=IF(status='PERINTAH_DIBUAT',qty_pesanan,VALUES(qty_pesanan)),
-              stok_tersedia=IF(status='PERINTAH_DIBUAT',stok_tersedia,VALUES(stok_tersedia)),
-              qty_perintah_terbuka=IF(status='PERINTAH_DIBUAT',qty_perintah_terbuka,VALUES(qty_perintah_terbuka)),
-              qty_kebutuhan_produksi=IF(status='PERINTAH_DIBUAT',qty_kebutuhan_produksi,VALUES(qty_kebutuhan_produksi)),
-              faktor_konversi=IF(status='PERINTAH_DIBUAT',faktor_konversi,VALUES(faktor_konversi)),
-              status=IF(status='PERINTAH_DIBUAT',status,VALUES(status))");
+            ON CONFLICT (no_so,id_detail_so) DO UPDATE SET
+              id_barang_produksi=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.id_barang_produksi ELSE EXCLUDED.id_barang_produksi END,
+              qty_pesanan=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.qty_pesanan ELSE EXCLUDED.qty_pesanan END,
+              stok_tersedia=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.stok_tersedia ELSE EXCLUDED.stok_tersedia END,
+              qty_perintah_terbuka=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.qty_perintah_terbuka ELSE EXCLUDED.qty_perintah_terbuka END,
+              qty_kebutuhan_produksi=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.qty_kebutuhan_produksi ELSE EXCLUDED.qty_kebutuhan_produksi END,
+              faktor_konversi=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.faktor_konversi ELSE EXCLUDED.faktor_konversi END,
+              status=CASE WHEN sia_permintaan_produksi_so.status='PERINTAH_DIBUAT' THEN sia_permintaan_produksi_so.status ELSE EXCLUDED.status END");
         $count = 0;
         foreach ($lines->fetchAll(PDO::FETCH_ASSOC) as $line) {
             $q = $pdo->prepare("SELECT m.id_sumber AS id_barang_produksi,m.faktor_konversi,b.stok
@@ -60,26 +60,15 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
 }
 
 if (!function_exists('siaPostEvent')) {
+    /** Ajukan peristiwa ke antrean persetujuan pusat; jurnal dibuat setelah disetujui manajer. */
     function siaPostEvent(PDO $pdo, string $code, string $reference, string $date,
                           array $components, ?string $bankReference = null,
                           ?string $description = null): array
     {
-        $json = json_encode($components, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        $stmt = $pdo->prepare(
-            'CALL sp_terima_peristiwa(?, ?, ?, ?, NULL, ?, ?, @sia_event_journal, @sia_event_status)'
-        );
-        $stmt->execute([$code, $reference, $date, $json, $bankReference, $description]);
-        while ($stmt->nextRowset()) { /* drain stored procedure result sets */ }
-        $stmt->closeCursor();
-
-        $result = $pdo->query(
-            'SELECT @sia_event_journal AS no_jurnal, @sia_event_status AS status'
-        )->fetch(PDO::FETCH_ASSOC);
-
-        if (!$result || $result['status'] !== 'Berhasil' || empty($result['no_jurnal'])) {
-            throw new RuntimeException("Sinkronisasi peristiwa {$code} ({$reference}) tidak berhasil.");
-        }
-        return $result;
+        require_once __DIR__ . '/../config/integrasi.php';
+        $idUser = (int)($_SESSION['sia_user']['id_user'] ?? $_SESSION['sia_user_id'] ?? 0);
+        $id = siaAjukanIntegrasi($pdo, $code, $reference, $date, $components, $idUser, $description, $bankReference);
+        return ['id_persetujuan' => $id, 'no_jurnal' => null, 'status' => 'Menunggu'];
     }
 
     function siaPostPurchaseInvoice(PDO $pdo, int $invoiceId): array
