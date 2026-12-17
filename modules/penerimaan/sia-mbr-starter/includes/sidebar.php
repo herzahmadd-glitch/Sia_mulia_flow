@@ -2,8 +2,13 @@
 $GLOBALS['SIA_REQUIRED_CYCLE'] = 'penerimaan';
 require_once __DIR__ . '/../../../../config/guard.php';
 
-// Gunakan URL root modul agar tautan konsisten dari halaman utama maupun includes/.
-$siaPendapatanBaseUrl = '/SIA-Mulia-Flow/modules/penerimaan/sia-mbr-starter/';
+// Bangun URL berdasarkan lokasi aplikasi agar berfungsi di Vercel maupun subfolder XAMPP.
+$scriptPath = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/'));
+$moduleMarker = '/modules/penerimaan/sia-mbr-starter/';
+$modulePosition = strpos($scriptPath, $moduleMarker);
+$appBaseUrl = $modulePosition === false ? '' : substr($scriptPath, 0, $modulePosition);
+$siaPendapatanBaseUrl = $appBaseUrl . $moduleMarker;
+$portalLogoutUrl = $appBaseUrl . '/logout.php';
 
 // Menu hanya memuat fitur dalam ruang lingkup Siklus Pendapatan.
 $sidebarMenus = [
@@ -50,7 +55,7 @@ $active = $activeMap[$current] ?? '';
         <?php endforeach; ?>
     </nav>
 
-    <a class="logout-link" href="/SIA-Mulia-Flow/logout.php">
+    <a class="logout-link" href="<?= htmlspecialchars($portalLogoutUrl, ENT_QUOTES, 'UTF-8') ?>">
         <span class="nav-icon">⇥</span>Keluar
     </a>
 </aside>
