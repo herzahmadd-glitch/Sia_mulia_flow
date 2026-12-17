@@ -50,6 +50,19 @@ function siaPostApprovedIntegration(PDO $pdo, array $item, array $components, in
     // Serialisasi pembuatan/penguncian periode, termasuk saat baris periode belum ada.
     $periodLock = $pdo->prepare('SELECT pg_advisory_xact_lock(20261218, hashtext(?))');
     $periodLock->execute([$period]);
+
+    // Recheck only after acquiring the period lock. Two approvals for the same
+    // source event can both pass the initial lookup before either owns this lock.
+    // The second transaction must observe the journal committed by the first.
+    $existingJournal->execute([$code, $ref]);
+    $existing = $existingJournal->fetch(PDO::FETCH_ASSOC);
+    if ($existing) {
+        throw new RuntimeException(
+            'Peristiwa ini sudah memiliki jurnal ' . $existing['no_jurnal'] .
+            ' (status ' . $existing['status_posting'] . '). Periksa jurnal tersebut; sistem membatalkan pembuatan duplikat.'
+        );
+    }
+
     $periodRow = $pdo->prepare("SELECT status FROM ak_periode_akuntansi WHERE periode=? FOR UPDATE");
     $periodRow->execute([$period]);
     $periodStatus = $periodRow->fetchColumn();
