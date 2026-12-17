@@ -26,8 +26,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pesan = "Pemetaan tersimpan: 1 {$unitPr} Produksi = {$faktor} {$unitPd} Pendapatan.";
     } catch (Throwable $e) { $pesan=$e->getMessage(); $tipe='error'; }
 }
-if (isset($_GET['nonaktif'])) {
-    $q=$pdo->prepare("UPDATE sia_pemetaan_persediaan SET aktif=0 WHERE mapping_id=? AND jenis_integrasi='PRODUKSI_KE_PENDAPATAN'"); $q->execute([(int)$_GET['nonaktif']]);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'nonaktif') {
+    verifyCsrf();
+    $mappingId = (int)($_POST['mapping_id'] ?? 0);
+    if ($mappingId <= 0) throw new RuntimeException('ID pemetaan tidak valid.');
+    $q=$pdo->prepare("UPDATE sia_pemetaan_persediaan SET aktif=FALSE WHERE mapping_id=? AND jenis_integrasi='PRODUKSI_KE_PENDAPATAN'");
+    $q->execute([$mappingId]);
     header('Location: pemetaan_persediaan.php'); exit;
 }
 $pd=$pdo->query('SELECT kode_barang,nama_barang,satuan,stok FROM pd_barang ORDER BY nama_barang')->fetchAll();
@@ -49,6 +53,6 @@ require __DIR__ . '/includes/header.php';
 <label>Catatan verifikasi<input name="catatan_verifikasi" maxlength="255" placeholder="mis. 1 box = 160 gram"></label>
 <div><button class="btn btn-primary" type="submit">Simpan Pemetaan</button></div></form></section>
 <section class="panel"><h2>Pemetaan Aktif & Riwayat</h2><div class="table-responsive"><table class="table"><thead><tr><th>Barang Pendapatan</th><th>Barang Produksi</th><th>Konversi</th><th>Status</th><th>Catatan</th><th>Aksi</th></tr></thead><tbody>
-<?php foreach($maps as $m): ?><tr><td><?= e($m['kode_barang_pd'].' — '.$m['nama_barang'].' ('.$m['satuan_pd'].')') ?></td><td><?= e($m['id_barang_pr'].' — '.$m['nama_produk'].' '.($m['varian']??'').' ('.$m['satuan_pr'].')') ?></td><td><?= e($m['konversi_pd_per_pr']) ?> : 1</td><td><?= $m['aktif']?'Aktif':'Nonaktif' ?></td><td><?= e($m['catatan_verifikasi']??'') ?></td><td><?php if($m['aktif']): ?><a class="btn btn-sm btn-outline-danger" href="?nonaktif=<?= (int)$m['id_pemetaan'] ?>" onclick="return confirm('Nonaktifkan pemetaan ini?')">Nonaktifkan</a><?php endif; ?></td></tr><?php endforeach; ?>
+<?php foreach($maps as $m): ?><tr><td><?= e($m['kode_barang_pd'].' — '.$m['nama_barang'].' ('.$m['satuan_pd'].')') ?></td><td><?= e($m['id_barang_pr'].' — '.$m['nama_produk'].' '.($m['varian']??'').' ('.$m['satuan_pr'].')') ?></td><td><?= e($m['konversi_pd_per_pr']) ?> : 1</td><td><?= $m['aktif']?'Aktif':'Nonaktif' ?></td><td><?= e($m['catatan_verifikasi']??'') ?></td><td><?php if($m['aktif']): ?><form method="post" onsubmit="return confirm('Nonaktifkan pemetaan ini?')"><?= csrfField() ?><input type="hidden" name="aksi" value="nonaktif"><input type="hidden" name="mapping_id" value="<?= (int)$m['id_pemetaan'] ?>"><button type="submit" class="btn btn-sm btn-outline-danger">Nonaktifkan</button></form><?php endif; ?></td></tr><?php endforeach; ?>
 <?php if(!$maps): ?><tr><td colspan="6">Belum ada pemetaan. Tambahkan pemetaan terverifikasi di atas.</td></tr><?php endif; ?></tbody></table></div></section>
 <?php require __DIR__ . '/includes/footer.php'; ?>
