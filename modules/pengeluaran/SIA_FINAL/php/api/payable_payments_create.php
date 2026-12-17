@@ -27,8 +27,8 @@ try {
     $q=$pdo->prepare("SELECT bank_account_id FROM pg_bank_accounts WHERE bank_account_id=? AND is_active=1"); $q->execute([$bankId]); if (!$q->fetch()) throw new InvalidArgumentException('Rekening bank tidak aktif atau tidak ditemukan.');
     $q=$pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id=? AND is_active=1"); $q->execute([$createdBy]); if (!$q->fetch()) throw new InvalidArgumentException('Pembuat pembayaran tidak aktif.');
     $q->execute([$approver]); if (!$q->fetch()) throw new InvalidArgumentException('Approver tidak aktif.');
-    $q=$pdo->prepare("INSERT INTO pg_payable_payments(payment_number,invoice_id,bank_account_id,payment_date,amount,payment_method,reference_no,status,created_by) VALUES(?,?,?,?,?,?,?,'MENUNGGU_APPROVAL',?)");
-    $q->execute([$number,$invoiceId,$bankId,$date,$amount,$method,$reference?:null,$createdBy]); $paymentId=(int)$pdo->lastInsertId();
+    $q=$pdo->prepare("INSERT INTO pg_payable_payments(payment_number,invoice_id,bank_account_id,payment_date,amount,payment_method,reference_no,status,created_by) VALUES(?,?,?,?,?,?,?,'MENUNGGU_APPROVAL',?) RETURNING payment_id");
+    $q->execute([$number,$invoiceId,$bankId,$date,$amount,$method,$reference?:null,$createdBy]); $paymentId=(int)$q->fetchColumn(); if($paymentId<=0) throw new RuntimeException('ID voucher pembayaran gagal dibuat oleh PostgreSQL.');
     $q=$pdo->prepare("INSERT INTO pg_payment_approvals(payment_id,approver_id,decision) VALUES(?,?,'MENUNGGU')"); $q->execute([$paymentId,$approver]);
     $pdo->commit(); echo json_encode(['success'=>true,'message'=>'Voucher pembayaran berhasil dibuat dan menunggu approval.','data'=>['payment_id'=>$paymentId]]);
 } catch (Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); http_response_code(400); echo json_encode(['success'=>false,'message'=>$e->getMessage()]); }
