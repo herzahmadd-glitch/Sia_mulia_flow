@@ -56,6 +56,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('Dokumen PBJ sudah diproses atau belum diajukan untuk persetujuan.');
             }
 
+            if ($keputusan === 'Disetujui') {
+                if ((float) $pbj['qty_diterima'] <= 0) {
+                    throw new RuntimeException('Qty penerimaan barang jadi harus lebih dari 0.');
+                }
+                $orderLock = $pdo->prepare("SELECT no_perintah, id_barang FROM pr_perintah_produksi WHERE no_perintah = :no FOR UPDATE");
+                $orderLock->execute([':no' => $pbj['no_perintah']]);
+                if (!$orderLock->fetch(PDO::FETCH_ASSOC)) {
+                    throw new RuntimeException('Perintah produksi sumber PBJ tidak ditemukan.');
+                }
+                $qcQ = $pdo->prepare("SELECT COALESCE(SUM(qty_lolos), 0) FROM pr_pemeriksaan_mutu WHERE no_perintah = :no");
+                $qcQ->execute([':no' => $pbj['no_perintah']]);
+                $qtyLolosQc = (float) $qcQ->fetchColumn();
+                $pbjQ = $pdo->prepare("SELECT COALESCE(SUM(qty_diterima), 0) FROM pr_penerimaan_barang_jadi WHERE no_perintah = :no AND status_persetujuan = 'Disetujui' AND no_pbj <> :pbj");
+                $pbjQ->execute([':no' => $pbj['no_perintah'], ':pbj' => $noPbj]);
+                $qtySudahDiterima = (float) $pbjQ->fetchColumn();
+                if ($qtySudahDiterima + (float) $pbj['qty_diterima'] > $qtyLolosQc) {
+                    throw new RuntimeException('Qty PBJ melebihi total hasil produksi yang lolos QC.');
+                }
+            }
+
             $pdo->prepare("UPDATE pr_penerimaan_barang_jadi SET status_persetujuan = :st, id_user_penyetuju = :uid, tgl_persetujuan = NOW() WHERE no_pbj = :no")
                 ->execute([':st' => $keputusan, ':uid' => $uid ?: null, ':no' => $noPbj]);
 
