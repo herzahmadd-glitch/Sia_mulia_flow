@@ -15,7 +15,7 @@ try {
     $q=$pdo->prepare("SELECT outstanding_amount,status FROM pg_supplier_invoices WHERE invoice_id=? FOR UPDATE"); $q->execute([$p['invoice_id']]); $invoice=$q->fetch(PDO::FETCH_ASSOC);
     if(!$invoice||!in_array($invoice['status'],['TERVERIFIKASI','SEBAGIAN_DIBAYAR'],true)) throw new InvalidArgumentException('Status faktur tidak mengizinkan pembayaran.');
     if((float)$p['amount']>(float)$invoice['outstanding_amount']+0.001) throw new InvalidArgumentException('Sisa utang lebih kecil daripada nominal voucher.');
-    $q=$pdo->prepare("SELECT current_balance FROM pg_bank_accounts WHERE bank_account_id=? AND is_active=1 FOR UPDATE"); $q->execute([$p['bank_account_id']]); $bank=$q->fetch(PDO::FETCH_ASSOC);
+    $q=$pdo->prepare("SELECT current_balance FROM pg_bank_accounts WHERE bank_account_id=? AND is_active IS TRUE FOR UPDATE"); $q->execute([$p['bank_account_id']]); $bank=$q->fetch(PDO::FETCH_ASSOC);
     if(!$bank) throw new InvalidArgumentException('Rekening bank tidak aktif atau tidak ditemukan.');
     if((float)$bank['current_balance'] < (float)$p['amount']) throw new InvalidArgumentException('Saldo rekening tidak mencukupi untuk pembayaran ini.');
     $newOutstanding=round((float)$invoice['outstanding_amount']-(float)$p['amount'],2);
