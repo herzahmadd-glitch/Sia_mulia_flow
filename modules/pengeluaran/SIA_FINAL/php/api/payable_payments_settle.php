@@ -6,6 +6,10 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../../../../../includes/intercycle.php';
 header('Content-Type: application/json');
 try {
+    $sessionRole = trim((string)($_SESSION['sia_user']['role'] ?? ''));
+    if (stripos($sessionRole, 'Manajer') === false) {
+        throw new RuntimeException('Hanya akun manajer yang dapat melakukan pelunasan pembayaran.');
+    }
     $input=json_decode(file_get_contents('php://input'),true); if(!is_array($input)) throw new InvalidArgumentException('Data tidak valid.');
     $paymentId=(int)($input['payment_id']??0); if(!$paymentId) throw new InvalidArgumentException('Voucher tidak valid.');
     $pdo->beginTransaction();
