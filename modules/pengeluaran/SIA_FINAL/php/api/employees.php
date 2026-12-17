@@ -14,7 +14,7 @@ try {
                 position_name AS role,
                 phone,
                 CASE
-                    WHEN is_active IS TRUE THEN 'Aktif'
+                    WHEN is_active = 1 THEN 'Aktif'
                     ELSE 'Nonaktif'
                 END AS status
             FROM pg_employees
