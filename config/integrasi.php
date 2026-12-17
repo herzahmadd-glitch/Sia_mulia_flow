@@ -23,10 +23,17 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
     $id = (int)($ins->fetchColumn() ?: 0);
     $isNew = $id > 0;
     if ($id <= 0) {
-        $cek = $pdo->prepare("SELECT id_persetujuan_integrasi FROM ak_persetujuan_integrasi
+        $cek = $pdo->prepare("SELECT id_persetujuan_integrasi,status FROM ak_persetujuan_integrasi
             WHERE kode_peristiwa=? AND no_referensi=? LIMIT 1");
         $cek->execute([$kode,$referensi]);
-        $id = (int)$cek->fetchColumn();
+        $existing = $cek->fetch(PDO::FETCH_ASSOC);
+        $id = (int)($existing['id_persetujuan_integrasi'] ?? 0);
+        if ($id > 0 && ($existing['status'] ?? '') !== 'Menunggu') {
+            throw new RuntimeException(
+                'Dokumen '.$kode.' / '.$referensi.' sudah diputuskan dengan status '.
+                ($existing['status'] ?? 'tidak diketahui').'; transaksi tidak diajukan ulang.'
+            );
+        }
     }
     if ($id <= 0) throw new RuntimeException('ID antrean persetujuan integrasi tidak berhasil dibuat.');
 
