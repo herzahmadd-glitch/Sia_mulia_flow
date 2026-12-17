@@ -58,7 +58,7 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
                     ON pp.no_perintah = a.no_perintah
                 WHERE q.no_so = ?
                   AND q.id_detail_so = ?
-                  AND pp.status_persetujuan <> 'Ditolak'
+                  AND COALESCE(pp.status_persetujuan, '') <> 'Ditolak'
             ");
             $open->execute([$noSO, $line['id_detail']]);
             $openTarget = (float)$open->fetchColumn() * $factor;
@@ -68,7 +68,7 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
             // bersih SO sebelumnya setelah memperhitungkan alokasi produksi yang masih terbuka.
             $priorDemandQ = $pdo->prepare("
                 SELECT q.qty_pesanan, q.faktor_konversi,
-                       COALESCE(SUM(CASE WHEN pp.status_persetujuan <> 'Ditolak'
+                       COALESCE(SUM(CASE WHEN COALESCE(pp.status_persetujuan, '') <> 'Ditolak'
                            THEN GREATEST(a.qty_alokasi - a.qty_diterima, 0) ELSE 0 END), 0) AS qty_alokasi_terbuka
                 FROM sia_permintaan_produksi_so q
                 INNER JOIN pd_sales_order so ON so.no_so=q.no_so
