@@ -116,10 +116,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $allAllocations = [];
 try {
-    $allAllocations = $pdo->query("SELECT a.id_alokasi,a.no_perintah,a.qty_alokasi,a.qty_diterima,q.no_so,q.kode_barang,b.nama_barang
+    $allAllocations = $pdo->query("SELECT a.id_alokasi,a.no_perintah,a.qty_alokasi,a.qty_diterima,q.no_so,q.kode_barang
         FROM sia_alokasi_produksi_so a
         JOIN sia_permintaan_produksi_so q ON q.id=a.id_permintaan
-        JOIN pd_barang b ON b.kode_barang=q.kode_barang
         ORDER BY a.no_perintah,a.id_alokasi")->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     $allAllocations = [];
@@ -177,8 +176,8 @@ $receipts = $pdo->query("
         <div class="panel-heading" style="margin-top:18px"><div><h3>Distribusi PBJ ke Sales Order</h3><p>Isi qty untuk alokasi yang menerima hasil dari perintah produksi terpilih. Total distribusi harus sama dengan qty PBJ.</p></div></div>
         <div class="table-wrap"><table class="master-table"><thead><tr><th>Perintah</th><th>Sales Order</th><th>Barang</th><th>Qty Alokasi</th><th>Sudah Diterima</th><th>Distribusi PBJ</th></tr></thead><tbody>
         <?php foreach ($allAllocations as $a): ?><tr>
-        <td><?= h($a['no_perintah']) ?></td><td><?= h($a['no_so']) ?></td><td><?= h($a['nama_barang']) ?></td>
-        <td><?= formatQuantity($a['qty_alokasi']) ?></td><td><?= formatQuantity($a['qty_diterima']) ?></td>
+        <td><?= h($a['no_perintah']) ?></td><td><?= h($a['no_so']) ?></td><td><?= h($a['kode_barang']) ?></td>
+        <td><?= number_format((float)$a['qty_alokasi'], 3, ',', '.') ?></td><td><?= number_format((float)$a['qty_diterima'], 3, ',', '.') ?></td>
         <td><input class="form-control" type="number" name="distribusi[<?= (int)$a['id_alokasi'] ?>]" min="0" max="<?= h($a['qty_alokasi']) ?>" step="0.001" value="0"></td>
         </tr><?php endforeach; ?>
         </tbody></table></div>
