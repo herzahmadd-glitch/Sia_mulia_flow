@@ -13,9 +13,23 @@ try {
     $input=json_decode(file_get_contents('php://input'),true); if(!is_array($input)) throw new InvalidArgumentException('Data tidak valid.');
     $paymentId=(int)($input['payment_id']??0); if(!$paymentId) throw new InvalidArgumentException('Voucher tidak valid.');
     $pdo->beginTransaction();
-    $q=$pdo->prepare("SELECT p.payment_id,p.invoice_id,p.bank_account_id,p.amount,p.status,pa.decision AS approval_decision FROM pg_payable_payments p JOIN pg_payment_approvals pa ON pa.payment_id=p.payment_id WHERE p.payment_id=? FOR UPDATE OF p,pa"); $q->execute([$paymentId]); $p=$q->fetch(PDO::FETCH_ASSOC);
-    if(!$p) throw new InvalidArgumentException('Voucher atau data approval tidak ditemukan.');
-    if($p['status']!=='DISETUJUI' || $p['approval_decision']!=='DISETUJUI') throw new InvalidArgumentException('Voucher harus memiliki status dan keputusan approval DISETUJUI sebelum ditandai dibayar.');
+    // Lock voucher first so concurrent settlement requests serialize safely.
+    $q=$pdo->prepare("SELECT payment_id,invoice_id,bank_account_id,amount,status FROM pg_payable_payments WHERE payment_id=? FOR UPDATE");
+    $q->execute([$paymentId]);
+    $p=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$p) throw new InvalidArgumentException('Voucher tidak ditemukan.');
+
+    // Do not let duplicate approval rows make an arbitrary approved row authorize payment.
+    $q=$pdo->prepare("SELECT decision FROM pg_payment_approvals WHERE payment_id=? FOR UPDATE");
+    $q->execute([$paymentId]);
+    $approvalRows=$q->fetchAll(PDO::FETCH_COLUMN);
+    if(count($approvalRows)!==1 || $approvalRows[0]!=='DISETUJUI') {
+        throw new InvalidArgumentException('Voucher harus memiliki tepat satu keputusan approval DISETUJUI sebelum ditandai dibayar.');
+    }
+    if($p['status']!=='DISETUJUI') throw new InvalidArgumentException('Status voucher harus DISETUJUI sebelum ditandai dibayar.');
+    if(!is_numeric($p['amount']) || !is_finite((float)$p['amount']) || (float)$p['amount']<=0) {
+        throw new InvalidArgumentException('Nominal voucher tidak valid.');
+    }
     $q=$pdo->prepare("SELECT outstanding_amount,status FROM pg_supplier_invoices WHERE invoice_id=? FOR UPDATE"); $q->execute([$p['invoice_id']]); $invoice=$q->fetch(PDO::FETCH_ASSOC);
     if(!$invoice||!in_array($invoice['status'],['TERVERIFIKASI','SEBAGIAN_DIBAYAR'],true)) throw new InvalidArgumentException('Status faktur tidak mengizinkan pembayaran.');
     if((float)$p['amount']>(float)$invoice['outstanding_amount']+0.001) throw new InvalidArgumentException('Sisa utang lebih kecil daripada nominal voucher.');
