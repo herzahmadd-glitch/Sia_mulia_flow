@@ -121,6 +121,10 @@ try {
 
     foreach ($details as $detail) {
 
+        if (!is_array($detail)) {
+            throw new InvalidArgumentException("Format rincian penerimaan tidak valid.");
+        }
+
         $poDetailId = (int)($detail['po_detail_id'] ?? 0);
 
         $receivedRaw = $detail['quantity_received'] ?? null;
@@ -142,7 +146,6 @@ try {
         $rejected = (float)$rejectedRaw;
 
         if (
-            !is_array($detail) ||
             !$poDetailId ||
             !isset($poDetails[$poDetailId]) ||
             isset($seen[$poDetailId])
