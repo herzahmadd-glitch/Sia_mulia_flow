@@ -47,7 +47,15 @@ function kembali($url, $pesan = null, $tipe = 'success') {
 }
 
 // ---------- Login, peran, token form ----------
-function pengguna() { return $_SESSION['user'] ?? null; }
+function pengguna() {
+    if (!empty($_SESSION['user']) && is_array($_SESSION['user'])) return $_SESSION['user'];
+    $u = $_SESSION['sia_user'] ?? null;
+    if (!$u || !is_array($u)) return null;
+    $username = strtolower((string)($u['username'] ?? ''));
+    $role = strtolower((string)($u['role'] ?? $u['nama_role'] ?? ''));
+    $peran = ($username === 'manager' || strpos($role, 'manajer') !== false) ? 'manajer' : 'staf';
+    return array_merge($u, ['peran' => $peran]);
+}
 function isStaf()    {
     $u = pengguna() ?? [];
     // Administrator terpadu memiliki hak lintas peran, termasuk input payroll.
