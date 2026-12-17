@@ -169,9 +169,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // --- simpan (satu transaksi)
             $pdo->beginTransaction();
             if ($mode === 'create') {
-                $ins = $pdo->prepare('INSERT INTO pr_bom (id_barang, versi, tanggal_berlaku, status_aktif) VALUES (:b, :v, :t, :s)');
+                $ins = $pdo->prepare('INSERT INTO pr_bom (id_barang, versi, tanggal_berlaku, status_aktif) VALUES (:b, :v, :t, :s) RETURNING id_bom');
                 $ins->execute([':b' => $form['id_barang'], ':v' => $form['versi'], ':t' => $form['tanggal_berlaku'], ':s' => $form['status_aktif']]);
-                $idBom = (int) $pdo->lastInsertId();
+                $idBom = (int) $ins->fetchColumn();
             } else {
                 $upd = $pdo->prepare('UPDATE pr_bom SET id_barang = :b, versi = :v, tanggal_berlaku = :t, status_aktif = :s WHERE id_bom = :id');
                 $upd->execute([':b' => $form['id_barang'], ':v' => $form['versi'], ':t' => $form['tanggal_berlaku'], ':s' => $form['status_aktif'], ':id' => $idBom]);
