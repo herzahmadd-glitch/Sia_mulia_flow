@@ -26,20 +26,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         verifyCsrf();
         $noPbj       = trim($_POST['no_pbj'] ?? $autoNoPbj);
         $noPerintah  = trim($_POST['no_perintah'] ?? '');
-        $qtyDiterima = (int) ($_POST['qty_diterima'] ?? 0);
+        $qtyDiterima = filter_var($_POST['qty_diterima'] ?? null, FILTER_VALIDATE_INT);
 
         if ($noPerintah === '') {
             throw new RuntimeException('Pilih nomor perintah produksi terlebih dahulu.');
         }
-        if ($qtyDiterima <= 0) {
-            throw new RuntimeException('Qty barang jadi yang diterima harus lebih dari 0.');
+        if ($qtyDiterima === false || $qtyDiterima === null || $qtyDiterima <= 0) {
+            throw new RuntimeException('Qty barang jadi yang diterima harus bilangan bulat lebih dari 0.');
         }
 
-        $stmtOrd = $pdo->prepare("SELECT id_barang FROM pr_perintah_produksi WHERE no_perintah = :no");
+        $pdo->beginTransaction();
+        // Kunci perintah produksi agar dua PBJ bersamaan tidak memakai sisa QC yang sama.
+        $stmtOrd = $pdo->prepare("SELECT id_barang, status_produksi FROM pr_perintah_produksi WHERE no_perintah = :no FOR UPDATE");
         $stmtOrd->execute([':no' => $noPerintah]);
-        $idBarang = $stmtOrd->fetchColumn();
-        if (!$idBarang) {
+        $order = $stmtOrd->fetch(PDO::FETCH_ASSOC);
+        if (!$order) {
             throw new RuntimeException('Data perintah produksi tidak ditemukan.');
+        }
+        if (!in_array($order['status_produksi'], ['Berjalan', 'Pemeriksaan Mutu', 'Disetujui'], true)) {
+            throw new RuntimeException('Status perintah produksi belum memungkinkan penerimaan barang jadi.');
+        }
+
+        $qcQ = $pdo->prepare("SELECT COALESCE(SUM(qty_lolos), 0) FROM pr_pemeriksaan_mutu WHERE no_perintah = :no");
+        $qcQ->execute([':no' => $noPerintah]);
+        $qtyLolosQc = (int) $qcQ->fetchColumn();
+
+        // Reservasi juga menghitung PBJ Menunggu agar beberapa dokumen tidak mengklaim qty QC yang sama.
+        $reservedQ = $pdo->prepare("SELECT COALESCE(SUM(qty_diterima), 0)
+            FROM pr_penerimaan_barang_jadi
+            WHERE no_perintah = :no AND status_persetujuan IN ('Menunggu', 'Disetujui')");
+        $reservedQ->execute([':no' => $noPerintah]);
+        $qtySudahDipesan = (int) $reservedQ->fetchColumn();
+
+        if ($qtyDiterima > ($qtyLolosQc - $qtySudahDipesan)) {
+            throw new RuntimeException('Qty PBJ melebihi sisa hasil QC yang lolos setelah memperhitungkan PBJ menunggu persetujuan.');
         }
 
         $pdo->prepare("
@@ -48,12 +68,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ")->execute([
             ':pbj' => $noPbj,
             ':prd' => $noPerintah,
-            ':brg' => $idBarang,
+            ':brg' => $order['id_barang'],
             ':qty' => $qtyDiterima
         ]);
+        $pdo->commit();
 
         flash("Dokumen Penerimaan Barang Jadi {$noPbj} berhasil dibuat (menunggu persetujuan Manajer Produksi).");
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         flash($e->getMessage(), 'error');
     }
     header('Location: index.php?page=penerimaan-barang-jadi');
