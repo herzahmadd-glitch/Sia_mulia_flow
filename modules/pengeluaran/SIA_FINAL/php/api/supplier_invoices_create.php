@@ -136,6 +136,12 @@ try {
 
     foreach ($details as $detail) {
 
+        if (!is_array($detail)) {
+            throw new InvalidArgumentException(
+                "Format rincian faktur tidak valid."
+            );
+        }
+
         $poDetailId = (int)($detail['po_detail_id'] ?? 0);
         $quantity = $detail['quantity'] ?? null;
         $unitPrice = $detail['unit_price'] ?? null;
