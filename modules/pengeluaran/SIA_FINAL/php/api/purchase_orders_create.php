@@ -92,7 +92,7 @@ try {
     $stmt = $pdo->prepare("
         SELECT supplier_id
         FROM pg_suppliers
-        WHERE supplier_id = ? AND is_active = 1
+        WHERE supplier_id = ? AND is_active IS TRUE
     ");
 
     $stmt->execute([$supplierId]);
@@ -105,7 +105,7 @@ try {
     $stmt = $pdo->prepare("
         SELECT employee_id
         FROM pg_employees
-        WHERE employee_id = ? AND is_active = 1
+        WHERE employee_id = ? AND is_active IS TRUE
     ");
 
     $stmt->execute([$createdBy]);
@@ -119,7 +119,7 @@ try {
         SELECT
             prd.item_id,
             SUM(prd.quantity) AS requested_quantity,
-            i.is_active
+            (i.is_active IS TRUE) AS item_is_active
         FROM pg_purchase_requisition_details prd
         JOIN pg_items i ON i.item_id = prd.item_id
         WHERE prd.pr_id = ?
@@ -158,7 +158,7 @@ try {
             throw new InvalidArgumentException("Barang tidak terdaftar pada PR.");
         }
 
-        if ((int)$prItems[$itemId]['is_active'] !== 1) {
+        if (!$prItems[$itemId]['item_is_active']) {
             throw new InvalidArgumentException("Barang tidak aktif.");
         }
 
@@ -211,6 +211,7 @@ try {
             :created_by,
             :notes
         )
+        RETURNING po_id
     ");
 
     $stmt->execute([
@@ -226,7 +227,10 @@ try {
         ':notes' => $notes
     ]);
 
-    $poId = $pdo->lastInsertId();
+    $poId = (int)$stmt->fetchColumn();
+    if ($poId <= 0) {
+        throw new RuntimeException("ID PO gagal dibuat oleh PostgreSQL.");
+    }
 
     // Simpan rincian PO
     $stmt = $pdo->prepare("
