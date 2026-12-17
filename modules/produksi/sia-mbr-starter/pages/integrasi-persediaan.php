@@ -37,8 +37,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'delete_map') {
             $id=(int)($_POST['mapping_id'] ?? 0);
             if (!$id) throw new RuntimeException('Pemetaan tidak valid.');
-            $q=$pdo->prepare('DELETE FROM sia_pemetaan_persediaan WHERE mapping_id=?'); $q->execute([$id]);
-            flash('Pemetaan berhasil dihapus.');
+            $q=$pdo->prepare('UPDATE sia_pemetaan_persediaan SET aktif=FALSE, diubah_pada=CURRENT_TIMESTAMP WHERE mapping_id=?');
+            $q->execute([$id]);
+            flash('Pemetaan dinonaktifkan. Riwayat konfigurasi tetap tersimpan.');
         }
     } catch (Throwable $e) {
         flash($e->getMessage(),'error');
@@ -50,7 +51,7 @@ $pgItems=$pdo->query("SELECT item_id,item_code,item_name,unit FROM pg_items WHER
 $prMaterials=$pdo->query("SELECT id_bahan,nama_bahan,satuan FROM pr_bahan_baku WHERE status_aktif IS TRUE ORDER BY nama_bahan")->fetchAll();
 $prProducts=$pdo->query("SELECT id_barang,nama_produk,varian,satuan FROM pr_barang_jadi WHERE status_aktif IS TRUE ORDER BY nama_produk")->fetchAll();
 $pdProducts=$pdo->query("SELECT kode_barang,nama_barang,satuan FROM pd_barang ORDER BY nama_barang")->fetchAll();
-$maps=$pdo->query("SELECT * FROM sia_pemetaan_persediaan ORDER BY jenis_integrasi,id_sumber")->fetchAll();
+$maps=$pdo->query("SELECT * FROM sia_pemetaan_persediaan ORDER BY aktif DESC,jenis_integrasi,id_sumber")->fetchAll();
 $pgById=[]; foreach($pgItems as $r) $pgById[(string)$r['item_id']]=$r;
 $prMatById=[]; foreach($prMaterials as $r) $prMatById[$r['id_bahan']]=$r;
 $prProdById=[]; foreach($prProducts as $r) $prProdById[$r['id_barang']]=$r;
@@ -70,8 +71,8 @@ $pdById=[]; foreach($pdProducts as $r) $pdById[$r['kode_barang']]=$r;
 <label class="form-field"><span>Produk Siklus Produksi</span><select class="form-control" name="pr_product_id" required><option value="">Pilih barang jadi</option><?php foreach($prProducts as $r): ?><option value="<?= h($r['id_barang']) ?>"><?= h($r['id_barang'].' — '.$r['nama_produk'].' '.($r['varian']??'').' ('.$r['satuan'].')') ?></option><?php endforeach; ?></select></label>
 <label class="form-field"><span>Barang Siklus Pendapatan</span><select class="form-control" name="pd_product_code" required><option value="">Pilih barang penjualan</option><?php foreach($pdProducts as $r): ?><option value="<?= h($r['kode_barang']) ?>"><?= h($r['kode_barang'].' — '.$r['nama_barang'].' ('.$r['satuan'].')') ?></option><?php endforeach; ?></select></label>
 <label class="form-field"><span>Faktor konversi</span><input class="form-control" type="number" name="factor" min="0.000001" step="0.000001" value="1" required><small>Unit barang Pendapatan untuk setiap 1 unit barang Produksi.</small></label></div><div class="form-actions"><button class="button button-primary" type="submit">Simpan Pemetaan</button></div></form></section>
-<section class="panel table-panel"><div class="panel-heading"><div><h2>Pemetaan Aktif</h2><p><?= count($maps) ?> hubungan master barang terdaftar.</p></div></div><div class="table-wrap"><table class="master-table"><thead><tr><th>Alur</th><th>Barang Sumber</th><th>Barang Tujuan</th><th>Faktor</th><th>Aksi</th></tr></thead><tbody>
-<?php if(!$maps): ?><tr><td colspan="5" class="empty-cell">Belum ada pemetaan. Buat pemetaan di atas agar sinkronisasi stok dapat berjalan.</td></tr><?php endif; ?>
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Pemetaan Persediaan</h2><p><?= count(array_filter($maps, static fn($m) => !empty($m['aktif']))) ?> pemetaan aktif; pemetaan nonaktif tetap tersimpan sebagai riwayat.</p></div></div><div class="table-wrap"><table class="master-table"><thead><tr><th>Alur</th><th>Barang Sumber</th><th>Barang Tujuan</th><th>Faktor</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+<?php if(!$maps): ?><tr><td colspan="6" class="empty-cell">Belum ada pemetaan. Buat pemetaan di atas agar sinkronisasi stok dapat berjalan.</td></tr><?php endif; ?>
 <?php foreach($maps as $m): $purchase=$m['jenis_integrasi']==='PEMBELIAN_KE_PRODUKSI'; $src=$purchase?($pgById[$m['id_sumber']]['item_name']??'Item #'.$m['id_sumber']):($prProdById[$m['id_sumber']]['nama_produk']??$m['id_sumber']); $dst=$purchase?($prMatById[$m['id_tujuan']]['nama_bahan']??$m['id_tujuan']):($pdById[$m['id_tujuan']]['nama_barang']??$m['id_tujuan']); ?>
-<tr><td><?= $purchase?'Pengeluaran → Produksi':'Produksi → Pendapatan' ?></td><td><?= h($m['id_sumber'].' — '.$src) ?></td><td><?= h($m['id_tujuan'].' — '.$dst) ?></td><td><?= h($m['faktor_konversi']) ?></td><td><form method="post" onsubmit="return confirm('Hapus pemetaan ini?')"><?= csrfField() ?><input type="hidden" name="action" value="delete_map"><input type="hidden" name="mapping_id" value="<?= (int)$m['mapping_id'] ?>"><button type="submit" class="button button-secondary">Hapus</button></form></td></tr>
+<tr><td><?= $purchase?'Pengeluaran → Produksi':'Produksi → Pendapatan' ?></td><td><?= h($m['id_sumber'].' — '.$src) ?></td><td><?= h($m['id_tujuan'].' — '.$dst) ?></td><td><?= h($m['faktor_konversi']) ?></td><td><?= !empty($m['aktif']) ? 'Aktif' : 'Nonaktif' ?></td><td><?php if (!empty($m['aktif'])): ?><form method="post" onsubmit="return confirm('Nonaktifkan pemetaan ini?')"><?= csrfField() ?><input type="hidden" name="action" value="delete_map"><input type="hidden" name="mapping_id" value="<?= (int)$m['mapping_id'] ?>"><button type="submit" class="button button-secondary">Nonaktifkan</button></form><?php else: ?>—<?php endif; ?></td></tr>
 <?php endforeach; ?></tbody></table></div></section>
