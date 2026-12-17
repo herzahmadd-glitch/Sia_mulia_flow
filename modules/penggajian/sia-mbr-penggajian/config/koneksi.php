@@ -53,7 +53,10 @@ function pengguna() {
     if (!$u || !is_array($u)) return null;
     $username = strtolower((string)($u['username'] ?? ''));
     $role = strtolower((string)($u['role'] ?? $u['nama_role'] ?? ''));
-    $peran = ($username === 'manager' || strpos($role, 'manajer') !== false) ? 'manajer' : 'staf';
+    // Username bukan bukti kewenangan. Tentukan hak payroll dari role pusat.
+    $peran = strpos($role, 'manajer') !== false
+        ? 'manajer'
+        : ((strpos($role, 'staff') !== false || strpos($role, 'staf') !== false) ? 'staf' : 'none');
     return array_merge($u, ['peran' => $peran]);
 }
 function payrollFullAccess(): bool {
@@ -62,11 +65,11 @@ function payrollFullAccess(): bool {
 }
 function isStaf() {
     $u = pengguna() ?? [];
-    return ($u['peran'] ?? '') === 'staf' || payrollFullAccess();
+    return ($u['peran'] ?? '') === 'staf';
 }
 function isManajer() {
     $u = pengguna() ?? [];
-    return ($u['peran'] ?? '') === 'manajer' || payrollFullAccess();
+    return ($u['peran'] ?? '') === 'manajer';
 }
 function csrf() {
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
