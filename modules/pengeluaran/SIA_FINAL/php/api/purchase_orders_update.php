@@ -144,8 +144,10 @@ try {
     $subtotal = round($subtotal, 2);
     $total = round($subtotal + $tax, 2);
 
-    $stmt = $pdo->prepare('UPDATE pg_purchase_orders SET supplier_id = ?, order_date = ?, expected_date = ?, subtotal = ?, tax_amount = ?, total_amount = ?, created_by = ?, notes = ? WHERE po_id = ?');
-    $stmt->execute([$supplierId, $orderDate, $expectedDate, $subtotal, $tax, $total, $createdBy, $notes !== '' ? $notes : null, $poId]);
+    // Identitas pembuat adalah jejak audit saat PO pertama kali dibuat.
+    // Jangan izinkan klien mengganti created_by saat mengedit PO draft.
+    $stmt = $pdo->prepare('UPDATE pg_purchase_orders SET supplier_id = ?, order_date = ?, expected_date = ?, subtotal = ?, tax_amount = ?, total_amount = ?, notes = ? WHERE po_id = ?');
+    $stmt->execute([$supplierId, $orderDate, $expectedDate, $subtotal, $tax, $total, $notes !== '' ? $notes : null, $poId]);
 
     $stmt = $pdo->prepare('DELETE FROM pg_purchase_order_details WHERE po_id = ?');
     $stmt->execute([$poId]);
