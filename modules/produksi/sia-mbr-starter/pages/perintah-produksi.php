@@ -19,7 +19,7 @@ try {
     $boms = $pdo->query("
         SELECT id_bom, id_barang, versi, status_aktif
         FROM pr_bom
-        WHERE status_aktif = 1
+        WHERE status_aktif IS TRUE
         ORDER BY id_bom DESC
     ")->fetchAll();
 } catch (PDOException $e) {
@@ -74,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Versi BOM yang dipilih tidak sesuai dengan Produk Jadi tersebut.');
                 }
             } else {
-                $autoBom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang = :brg AND status_aktif = 1 LIMIT 1");
+                $autoBom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang = :brg AND status_aktif IS TRUE LIMIT 1");
                 $autoBom->execute([':brg' => $idBarang]);
                 $idBom = (string) $autoBom->fetchColumn();
 
