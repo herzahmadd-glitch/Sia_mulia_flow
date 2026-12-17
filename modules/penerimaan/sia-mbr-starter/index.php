@@ -8,13 +8,12 @@ $menus = [
     'master-pelanggan' => ['label' => 'Data Pelanggan', 'icon' => '♙'],
     'master-barang' => ['label' => 'Data Barang', 'icon' => '▤'],
     'sales-order' => ['label' => 'Pesanan Penjualan', 'icon' => '▣'],
+    'persetujuan' => ['label' => 'Persetujuan', 'icon' => '✓'],
     'surat-jalan' => ['label' => 'Pengiriman Barang', 'icon' => '⇧'],
     'invoice' => ['label' => 'Invoice / Penagihan', 'icon' => '▧'],
     'penerimaan-kas' => ['label' => 'Penerimaan Kas', 'icon' => 'Rp'],
     'rekonsiliasi' => ['label' => 'Rekonsiliasi Bank', 'icon' => '⇄'],
-    'persetujuan' => ['label' => 'Persetujuan', 'icon' => '✓'],
-'siklus-produksi' => ['label' => 'Siklus Produksi', 'icon' => '⚙️'],
-'laporan' => ['label' => 'Laporan', 'icon' => '▥'],
+    'laporan' => ['label' => 'Laporan', 'icon' => '▥'],
 ];
 
 $page = $_GET['page'] ?? 'dashboard';
@@ -160,11 +159,11 @@ $summaryCards = [
 ];
 
 $cycleSteps = [
-    ['code' => 'PN-1', 'title' => 'Catat Sales Order', 'status' => 'Pesanan pelanggan'],
-    ['code' => 'PN-2', 'title' => 'Setujui & cek stok', 'status' => 'Persetujuan penjualan'],
-    ['code' => 'PN-3', 'title' => 'Kirim & Surat Jalan', 'status' => 'Pengiriman barang'],
-    ['code' => 'PN-4', 'title' => 'Invoice & piutang', 'status' => 'Penagihan pelanggan'],
-    ['code' => 'PN-5', 'title' => 'Kas & rekonsiliasi', 'status' => 'Penerimaan dan pencocokan kas'],
+    ['code' => 'PN-1', 'title' => 'Pesanan Penjualan', 'status' => 'Staff Penjualan mencatat Sales Order'],
+    ['code' => 'PN-2', 'title' => 'Persetujuan & Cek Stok', 'status' => 'Jika stok kurang, SO berstatus Pending dan ditindaklanjuti melalui modul terkait'],
+    ['code' => 'PN-3', 'title' => 'Pengiriman Barang', 'status' => 'Buat Surat Jalan dan konfirmasi barang diterima'],
+    ['code' => 'PN-4', 'title' => 'Invoice & Piutang', 'status' => 'Terbitkan invoice setelah pengiriman diterima'],
+    ['code' => 'PN-5', 'title' => 'Penerimaan & Rekonsiliasi', 'status' => 'Catat dan alokasikan kas; rekonsiliasi untuk transfer'],
 ];
 
 $statusClasses = [
@@ -257,9 +256,9 @@ $statusClasses = [
                 <div class="panel-heading">
                     <div>
                         <h2>Alur Siklus Pendapatan</h2>
-                        <p class="muted">Tahapan PN-1 sampai PN-5 sesuai rancangan database</p>
+                        <p class="muted">Urutan proses utama; pemenuhan stok dilakukan bila diperlukan</p>
                     </div>
-                    <span class="soft-label">5 Tahapan</span>
+                    <span class="soft-label">5 Tahap Utama</span>
                 </div>
                 <div class="workflow-grid">
                     <?php foreach ($cycleSteps as $step): ?>
@@ -432,8 +431,8 @@ try {
 <?php endif; ?>
 
 <!-- FORM TAMBAH DAN EDIT -->
-<section class="panel">
-    <h2>
+<section class="panel" style="padding:28px 30px 30px; margin-bottom:30px;">
+    <h2 style="margin:0 0 22px 6px;">
         <?= $customerEdit ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru' ?>
     </h2>
 
@@ -510,7 +509,7 @@ try {
             </label>
         </div>
 
-        <div style="margin-top:20px;display:flex;gap:10px;">
+        <div style="margin-top:22px;display:flex;justify-content:flex-end;align-items:center;gap:10px;">
 
             <button type="submit"
                     style="background:#087e78;color:white;padding:12px 22px;border:0;border-radius:8px;cursor:pointer;">
@@ -529,7 +528,7 @@ try {
 </section>
 
 <!-- TABEL DATA PELANGGAN -->
-<section class="panel table-panel">
+<section class="panel table-panel" style="margin-top:30px; padding:24px 22px;">
 
     <div class="panel-heading">
         <div>

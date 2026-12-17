@@ -2,20 +2,20 @@
 $GLOBALS['SIA_REQUIRED_CYCLE'] = 'penerimaan';
 require_once __DIR__ . '/../../../../config/guard.php';
 
-// Gunakan alamat absolut dari root modul agar link tetap benar
-// ketika sidebar dipanggil dari index.php maupun halaman di folder includes/.
+// Gunakan URL root modul agar tautan konsisten dari halaman utama maupun includes/.
 $siaPendapatanBaseUrl = '/SIA-Mulia-Flow/modules/penerimaan/sia-mbr-starter/';
 
+// Menu hanya memuat fitur dalam ruang lingkup Siklus Pendapatan.
 $sidebarMenus = [
     'dashboard' => ['label' => 'Dashboard', 'icon' => '▦', 'url' => $siaPendapatanBaseUrl . 'index.php?page=dashboard'],
     'pelanggan' => ['label' => 'Data Pelanggan', 'icon' => '♙', 'url' => $siaPendapatanBaseUrl . 'index.php?page=master-pelanggan'],
     'barang' => ['label' => 'Data Barang', 'icon' => '▤', 'url' => $siaPendapatanBaseUrl . 'barang.php'],
     'pesanan' => ['label' => 'Pesanan Penjualan', 'icon' => '▣', 'url' => $siaPendapatanBaseUrl . 'includes/pesanan.php'],
+    'persetujuan' => ['label' => 'Persetujuan', 'icon' => '✓', 'url' => $siaPendapatanBaseUrl . 'includes/persetujuan.php'],
     'pengiriman' => ['label' => 'Pengiriman Barang', 'icon' => '⇧', 'url' => $siaPendapatanBaseUrl . 'includes/pengiriman.php'],
     'invoice' => ['label' => 'Invoice / Penagihan', 'icon' => '▧', 'url' => $siaPendapatanBaseUrl . 'includes/invoice.php'],
     'penerimaan' => ['label' => 'Penerimaan Kas', 'icon' => 'Rp', 'url' => $siaPendapatanBaseUrl . 'includes/penerimaan.php'],
     'rekonsiliasi' => ['label' => 'Rekonsiliasi Bank', 'icon' => '⇄', 'url' => $siaPendapatanBaseUrl . 'includes/rekonsiliasi.php'],
-    'persetujuan' => ['label' => 'Persetujuan', 'icon' => '✓', 'url' => $siaPendapatanBaseUrl . 'includes/persetujuan.php'],
     'laporan' => ['label' => 'Laporan', 'icon' => '▥', 'url' => $siaPendapatanBaseUrl . 'includes/laporan.php'],
 ];
 
@@ -24,11 +24,11 @@ $activeMap = [
     'index.php' => 'dashboard',
     'barang.php' => 'barang',
     'pesanan.php' => 'pesanan',
+    'persetujuan.php' => 'persetujuan',
     'pengiriman.php' => 'pengiriman',
     'invoice.php' => 'invoice',
     'penerimaan.php' => 'penerimaan',
     'rekonsiliasi.php' => 'rekonsiliasi',
-    'persetujuan.php' => 'persetujuan',
     'laporan.php' => 'laporan',
 ];
 $active = $activeMap[$current] ?? '';

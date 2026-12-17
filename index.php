@@ -20,7 +20,7 @@ $destinations = [
 $cycles = [
     'produksi'    => ['nama' => 'Siklus Produksi', 'desc' => 'Master Bahan, BOM, Perintah Produksi, QC Mutu, Barang Jadi & HPP.'],
     'pengeluaran' => ['nama' => 'Siklus Pengeluaran', 'desc' => 'Pemasok, Purchase Requisition, Purchase Order, Terima + QC, Faktur & Utang.'],
-    'penerimaan'  => ['nama' => 'Siklus Penerimaan', 'desc' => 'Pelanggan, Sales Order, Surat Jalan, Invoice, Penerimaan Kas & Rekonsiliasi.'],
+    'penerimaan' => ['nama' => 'Siklus Penerimaan', 'desc' => 'Pelanggan, Sales Order, Surat Jalan, Invoice, Penerimaan Kas & Rekonsiliasi.'],
     'penggajian'  => ['nama' => 'Siklus SDM & Penggajian', 'desc' => 'Karyawan, Absensi, Jam Kerja TKL, Daftar Gaji, Persetujuan & Pembayaran.'],
     'akuntansi'   => ['nama' => 'Siklus Akuntansi', 'desc' => 'COA, Entri Jurnal, Jurnal Umum, Buku Besar, Rekonsiliasi & Laporan Keuangan.'],
 ];

@@ -102,6 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // PROSES SALES ORDER
+        $pesanKeputusan = '';
         if ($persetujuan['jenis'] === 'Sales Order') {
 
             $noSO = $persetujuan['no_so'];
@@ -127,19 +128,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Status Sales Order tidak sesuai untuk pd_persetujuan.');
             }
 
+            // Setelah manajer menyetujui, periksa ulang stok terkini dengan row lock.
+            // Status pengajuan tetap Disetujui, sedangkan status SO menjadi Pending
+            // bila stok belum cukup. Dengan demikian otorisasi dan pemenuhan stok terpisah.
+            $statusAkhirSO = $keputusan;
+            $stokKurangSaatPutusan = false;
+
+            if ($keputusan === 'Disetujui') {
+                $stmtStokSO = $pdo->prepare("
+                    SELECT sod.kode_barang, sod.qty, b.stok
+                    FROM pd_sales_order_detail sod
+                    INNER JOIN pd_barang b ON b.kode_barang = sod.kode_barang
+                    WHERE sod.no_so = ?
+                    FOR UPDATE
+                ");
+                $stmtStokSO->execute([$noSO]);
+                $barisStokSO = $stmtStokSO->fetchAll(PDO::FETCH_ASSOC);
+
+                if (!$barisStokSO) {
+                    throw new Exception('Detail barang Sales Order tidak ditemukan.');
+                }
+
+                foreach ($barisStokSO as $baris) {
+                    if ((float)$baris['stok'] < (float)$baris['qty']) {
+                        $stokKurangSaatPutusan = true;
+                        break;
+                    }
+                }
+
+                $statusAkhirSO = $stokKurangSaatPutusan ? 'Pending' : 'Disetujui';
+            }
+
             $updateSO = $pdo->prepare("
                 UPDATE pd_sales_order
                 SET status = ?
                 WHERE no_so = ?
             ");
-
-            $updateSO->execute([
-                $keputusan,
-                $noSO
-            ]);
+            $updateSO->execute([$statusAkhirSO, $noSO]);
 
             if ($keputusan === 'Disetujui') {
                 siaQueueSalesOrderForPpic($pdo, $noSO);
+                $pesanKeputusan = $stokKurangSaatPutusan
+                    ? 'Sales Order disetujui manajer, tetapi stok belum mencukupi. Status SO menjadi Pending dan masuk proses pemenuhan stok.'
+                    : 'Sales Order disetujui manajer dan diteruskan ke proses PPIC/pengiriman.';
+            } else {
+                $pesanKeputusan = 'Sales Order ditolak. Alasan penolakan tersimpan dan status SO menjadi Ditolak.';
             }
 
         // PROSES DISKON
@@ -179,6 +212,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $kodeDiskon
             ]);
 
+            $pesanKeputusan = $keputusan === 'Disetujui'
+                ? 'Pengajuan diskon berhasil disetujui.'
+                : 'Pengajuan diskon ditolak dan alasan penolakan disimpan.';
+
         } else {
             throw new Exception('Jenis persetujuan tidak dikenali.');
         }
@@ -212,9 +249,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'title' => $keputusan === 'Disetujui'
                 ? 'Keputusan tersimpan'
                 : 'Pengajuan ditolak',
-            'message' => $keputusan === 'Disetujui'
-                ? 'Pengajuan sudah disetujui dan berhasil diproses.'
-                : 'Pengajuan sudah ditolak. Alasan penolakan berhasil disimpan.',
+            'message' => $pesanKeputusan !== ''
+                ? $pesanKeputusan
+                : ($keputusan === 'Disetujui'
+                    ? 'Pengajuan sudah disetujui dan berhasil diproses.'
+                    : 'Pengajuan sudah ditolak. Alasan penolakan berhasil disimpan.'),
             'primary' => 'Lihat hasil'
         ];
 
@@ -630,8 +669,8 @@ tr:hover td {
         <h2>Pengajuan Menunggu Persetujuan</h2>
 
         <div class="info">
-            Periksa detail pengajuan sebelum memberikan keputusan.
-            Untuk pengajuan yang ditolak, alasan penolakan wajib diisi.
+            Setiap Sales Order baru menunggu otorisasi Manajer Pemasaran & Penjualan.
+            Periksa detail pesanan dan status stok sebelum memberi keputusan. Untuk penolakan, alasan wajib diisi.
         </div>
 
         <div class="table-wrap">
@@ -911,6 +950,9 @@ tr:hover td {
                             <span class="status <?= $classStatus ?>">
                                 <?= e($item['status']) ?>
                             </span>
+                            <?php if ($item['jenis'] === 'Sales Order' && $item['status'] === 'Disetujui' && ($item['status_so'] ?? '') === 'Pending'): ?>
+                                <div class="detail-text">SO menunggu pemenuhan stok</div>
+                            <?php endif; ?>
                         </td>
 
                         <td><?= e($item['nama_penyetuju'] ?? '-') ?></td>

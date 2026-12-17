@@ -199,13 +199,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $batasKredit = (float)$pelanggan['batas_kredit'];
             $kreditTerpakai = $piutangBerjalan + $totalBrutoPerkiraan;
 
-            // TENTUKAN STATUS PESANAN
+            // SELURUH SALES ORDER HARUS MELALUI PERSETUJUAN MANAJER.
+            // Pemeriksaan kredit dan stok tetap dilakukan sekarang, tetapi hasilnya
+            // dicatat sebagai alasan/konteks pengajuan. Status stok final ditentukan
+            // kembali saat manajer memberikan keputusan.
+            $statusSO = 'Menunggu';
+
+            $alasanPengajuan = 'Memerlukan persetujuan Manajer Pemasaran & Penjualan.';
             if ($kreditTerpakai > $batasKredit) {
-                $statusSO = 'Menunggu';
-            } elseif ($stokKurang) {
-                $statusSO = 'Pending';
+                $alasanPengajuan .= ' Total eksposur kredit Rp' .
+                    number_format($kreditTerpakai, 0, ',', '.') .
+                    ' melebihi batas kredit Rp' .
+                    number_format($batasKredit, 0, ',', '.') . '.';
             } else {
-                $statusSO = 'Disetujui';
+                $alasanPengajuan .= ' Penggunaan kredit masih dalam batas.';
+            }
+
+            if ($stokKurang) {
+                $alasanPengajuan .= ' Terdapat barang dengan stok belum mencukupi; setelah disetujui, SO akan berstatus Pending sampai stok dipenuhi.';
+            } else {
+                $alasanPengajuan .= ' Stok terindikasi mencukupi saat pengajuan.';
             }
 
             // NOMOR SALES ORDER OTOMATIS
@@ -290,71 +303,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ");
             $stmtUpdateBruto->execute([$totalBrutoFinal, $noSO]);
 
-            // UPDATE STATUS AKHIR
+            // SALES ORDER MENUNGGU KEPUTUSAN MANAJER.
             $updateSO = $pdo->prepare("
                 UPDATE pd_sales_order
-                SET status = ?
+                SET status = 'Menunggu'
                 WHERE no_so = ?
             ");
+            $updateSO->execute([$noSO]);
 
-            $updateSO->execute([$statusSO, $noSO]);
+            // Catat semua SO di antrean persetujuan, bukan hanya SO yang melewati limit kredit.
+            $stmtPersetujuan = $pdo->prepare("
+                INSERT INTO pd_persetujuan (
+                    jenis,
+                    no_so,
+                    alasan_pengajuan,
+                    status
+                ) VALUES ('Sales Order', ?, ?, 'Menunggu')
+            ");
+            $stmtPersetujuan->execute([$noSO, $alasanPengajuan]);
 
-            // Sales Order yang disetujui atau tertahan karena stok masuk antrean PPIC.
-            if (in_array($statusSO, ['Disetujui', 'Pending'], true)) {
-                siaQueueSalesOrderForPpic($pdo, $noSO);
-            }
-
-            // JIKA MELEBIHI KREDIT, BUAT PERSETUJUAN
-            if ($statusSO === 'Menunggu') {
-
-                $alasan = 'Total pesanan ' . number_format($kreditTerpakai, 0, ',', '.') .
-                    ' melebihi batas kredit pelanggan Rp' .
-                    number_format($batasKredit, 0, ',', '.');
-
-                $stmtPersetujuan = $pdo->prepare("
-                    INSERT INTO pd_persetujuan (
-                        jenis,
-                        no_so,
-                        alasan_pengajuan,
-                        status
-                    ) VALUES ('Sales Order', ?, ?, 'Menunggu')
-                ");
-
-                $stmtPersetujuan->execute([
-                    $noSO,
-                    $alasan
-                ]);
-            }
+            // PPIC baru diberi antrean setelah keputusan manajer disetujui.
 
             $pdo->commit();
 
-            if ($statusSO === 'Menunggu') {
-                popupPesanan(
-                    'info',
-                    'Sales Order menunggu persetujuan',
-                    $noSO . ' melebihi batas kredit Rp' .
-                    number_format($batasKredit, 0, ',', '.') .
-                    '. Pengajuan sudah dikirim ke menu Persetujuan.',
-                    'Lihat hasil'
-                );
-
-            } elseif ($statusSO === 'Pending') {
-                popupPesanan(
-                    'warning',
-                    'Pesanan berstatus Pending',
-                    $noSO . ' berhasil dicatat, tetapi ada barang yang stoknya belum mencukupi.',
-                    'Mengerti'
-                );
-
-            } else {
-                popupPesanan(
-                    'success',
-                    'Sales Order berhasil dibuat',
-                    'Nomor Sales Order ' . $noSO .
-                    ' berhasil disimpan dan disetujui.',
-                    'Lihat hasil'
-                );
-            }
+            popupPesanan(
+                'info',
+                'Sales Order menunggu persetujuan',
+                'Nomor ' . $noSO . ' berhasil dicatat dan dikirim ke menu Persetujuan. ' .
+                'Manajer perlu memberikan keputusan sebelum proses stok/pengiriman dilanjutkan.',
+                'Lihat hasil'
+            );
 
             kembaliPesanan();
         }

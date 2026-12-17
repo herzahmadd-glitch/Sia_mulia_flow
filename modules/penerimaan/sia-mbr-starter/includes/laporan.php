@@ -275,14 +275,14 @@ if ($jenis === 'Laporan Penjualan') {
             so.no_so,
             so.tanggal,
             so.kode_pelanggan,
-            p.nama_pelanggan,
+            COALESCE(p.nama_pelanggan, CONCAT('Pelanggan terhapus (', so.kode_pelanggan, ')')) AS nama_pelanggan,
             so.status,
             so.total_bruto,
             so.total_diskon,
             (so.total_bruto - so.total_diskon) AS nilai_bersih,
             u.nama AS nama_petugas
         FROM pd_sales_order so
-        JOIN pd_pelanggan p
+        LEFT JOIN pd_pelanggan p
             ON p.kode_pelanggan = so.kode_pelanggan
         LEFT JOIN pd_pengguna u
             ON u.id_pengguna = so.dibuat_oleh
@@ -315,7 +315,7 @@ if ($jenis === 'Laporan Piutang & Aging') {
             i.no_invoice,
             i.no_so,
             i.kode_pelanggan,
-            p.nama_pelanggan,
+            COALESCE(p.nama_pelanggan, CONCAT('Pelanggan terhapus (', i.kode_pelanggan, ')')) AS nama_pelanggan,
             i.tanggal,
             i.jatuh_tempo,
             i.nilai,
@@ -327,7 +327,7 @@ if ($jenis === 'Laporan Piutang & Aging') {
             ) AS sisa_piutang,
             DATEDIFF(CURDATE(), i.jatuh_tempo) AS umur_hari
         FROM pd_invoice i
-        JOIN pd_pelanggan p
+        LEFT JOIN pd_pelanggan p
             ON p.kode_pelanggan = i.kode_pelanggan
         LEFT JOIN pd_alokasi_penerimaan ap
             ON ap.no_invoice = i.no_invoice
@@ -372,7 +372,7 @@ if ($jenis === 'Laporan Penerimaan Kas & Rekonsiliasi') {
             pk.no_bukti,
             pk.tanggal,
             pk.kode_pelanggan,
-            p.nama_pelanggan,
+            COALESCE(p.nama_pelanggan, CONCAT('Pelanggan terhapus (', pk.kode_pelanggan, ')')) AS nama_pelanggan,
             pk.jumlah,
             pk.referensi_bank,
             pk.status_alokasi,
@@ -387,7 +387,7 @@ if ($jenis === 'Laporan Penerimaan Kas & Rekonsiliasi') {
             r.status AS status_rekon,
             mb.keterangan AS keterangan_bank
         FROM pd_penerimaan_kas pk
-        JOIN pd_pelanggan p
+        LEFT JOIN pd_pelanggan p
             ON p.kode_pelanggan = pk.kode_pelanggan
         LEFT JOIN pd_alokasi_penerimaan ap
             ON ap.no_bukti = pk.no_bukti

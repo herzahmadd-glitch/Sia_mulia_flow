@@ -99,6 +99,9 @@ if (isset($_GET['berhasil'])) {
     } elseif ($_GET['berhasil'] === 'jurnal') {
         $pesan = 'Jurnal koreksi berhasil dicatat.';
         $jenisPesan = 'success';
+    } elseif ($_GET['berhasil'] === 'mutasi') {
+        $pesan = 'Mutasi bank berhasil dicatat dan tersedia untuk proses rekonsiliasi.';
+        $jenisPesan = 'success';
     }
 }
 
@@ -115,7 +118,92 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         /*
         |--------------------------------------------------------------------------
-        | AKSI 1: SIMPAN REKONSILIASI
+        | AKSI 1: CATAT MUTASI BANK DARI REKENING KORAN
+        |--------------------------------------------------------------------------
+        */
+
+        if ($aksi === 'simpan_mutasi') {
+            $operatorId = $operatorRekonsiliasi
+                ? (int)$operatorRekonsiliasi['id_pengguna']
+                : (int)($_POST['operator_id'] ?? 0);
+
+            $operatorValid = cekOperator($pdo, $operatorId, $peranRekonsiliasi);
+            if (!$operatorValid) {
+                throw new Exception('Pilih petugas Kasir/Keuangan, Akuntansi, atau Manajer Keuangan & Akuntansi.');
+            }
+
+            $idRekening = (int)($_POST['id_rekening_mutasi'] ?? 0);
+            $referensiMutasi = trim($_POST['referensi_mutasi'] ?? '');
+            $tanggalMutasi = trim($_POST['tanggal_mutasi'] ?? '');
+            $keteranganMutasi = trim($_POST['keterangan_mutasi'] ?? '');
+            $jumlahMutasiInput = trim($_POST['jumlah_mutasi'] ?? '');
+
+            if ($idRekening <= 0 || $referensiMutasi === '' || $tanggalMutasi === '' || $jumlahMutasiInput === '') {
+                throw new Exception('Rekening, referensi bank, tanggal, dan nominal mutasi wajib diisi.');
+            }
+
+            if (strlen($referensiMutasi) > 20 || !preg_match('/^[A-Za-z0-9._\/-]+$/D', $referensiMutasi)) {
+                throw new Exception('Referensi bank maksimal 20 karakter dan hanya boleh berisi huruf, angka, titik, garis miring, garis bawah, atau tanda hubung.');
+            }
+
+            if (mb_strlen($keteranganMutasi) > 100) {
+                throw new Exception('Keterangan mutasi maksimal 100 karakter.');
+            }
+
+            $tanggalMutasiObj = DateTime::createFromFormat('!Y-m-d', $tanggalMutasi);
+            if (!$tanggalMutasiObj || $tanggalMutasiObj->format('Y-m-d') !== $tanggalMutasi) {
+                throw new Exception('Tanggal mutasi bank tidak valid.');
+            }
+
+            if (!is_numeric($jumlahMutasiInput) || (float)$jumlahMutasiInput <= 0) {
+                throw new Exception('Nominal mutasi masuk harus lebih besar dari nol.');
+            }
+            $jumlahMutasi = round((float)$jumlahMutasiInput, 2);
+
+            $stmtRekening = $pdo->prepare("
+                SELECT id_rekening, nama_bank, no_rekening
+                FROM ak_rekening_bank
+                WHERE id_rekening = ? AND status_aktif = 1
+                LIMIT 1
+            ");
+            $stmtRekening->execute([$idRekening]);
+            $rekeningMutasi = $stmtRekening->fetch(PDO::FETCH_ASSOC);
+            if (!$rekeningMutasi) {
+                throw new Exception('Rekening bank tidak ditemukan atau sudah tidak aktif.');
+            }
+
+            $stmtDuplikat = $pdo->prepare("
+                SELECT referensi_bank
+                FROM pd_mutasi_bank
+                WHERE referensi_bank = ?
+                LIMIT 1
+            ");
+            $stmtDuplikat->execute([$referensiMutasi]);
+            if ($stmtDuplikat->fetch()) {
+                throw new Exception('Referensi mutasi bank tersebut sudah tercatat. Periksa kembali rekening koran.');
+            }
+
+            // Mutasi yang dicatat di sini adalah uang MASUK dari rekening koran.
+            // Data ini tidak dibuat otomatis dari penerimaan kas agar pencocokan tetap independen.
+            $stmtInsertMutasi = $pdo->prepare("
+                INSERT INTO pd_mutasi_bank (referensi_bank, id_rekening, tanggal, keterangan, jumlah)
+                VALUES (?, ?, ?, ?, ?)
+            ");
+            $stmtInsertMutasi->execute([
+                $referensiMutasi,
+                $idRekening,
+                $tanggalMutasi,
+                $keteranganMutasi !== '' ? $keteranganMutasi : 'Mutasi masuk rekening koran',
+                $jumlahMutasi
+            ]);
+
+            header('Location: rekonsiliasi.php?berhasil=mutasi');
+            exit;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | AKSI 2: SIMPAN REKONSILIASI
         |--------------------------------------------------------------------------
         */
 
@@ -184,6 +272,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Data penerimaan kas tidak ditemukan.');
             }
 
+            if (($kas['metode_bayar'] ?? '') !== 'Transfer') {
+                throw new Exception('Hanya penerimaan dengan metode Transfer yang dapat direkonsiliasi ke bank.');
+            }
+
+            if (empty($kas['id_rekening'])) {
+                throw new Exception('Penerimaan transfer belum terhubung ke rekening bank. Periksa data penerimaan kas.');
+            }
+
             /*
              * Kunci mutasi bank.
              */
@@ -198,6 +294,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$bank) {
                 throw new Exception('Data mutasi bank tidak ditemukan.');
+            }
+
+            if ((int)($bank['id_rekening'] ?? 0) !== (int)$kas['id_rekening']) {
+                throw new Exception('Rekening pada mutasi bank tidak sama dengan rekening yang dipilih saat penerimaan kas.');
             }
 
             /*
@@ -496,11 +596,17 @@ $penerimaanTersedia = $pdo->query("
         pk.tanggal,
         pk.jumlah,
         pk.referensi_bank,
+        pk.id_rekening,
+        rb.nama_bank,
         p.nama_pelanggan
     FROM pd_penerimaan_kas pk
     JOIN pd_pelanggan p
         ON p.kode_pelanggan = pk.kode_pelanggan
-    WHERE NOT EXISTS (
+    LEFT JOIN ak_rekening_bank rb
+        ON rb.id_rekening = pk.id_rekening
+    WHERE pk.metode_bayar = 'Transfer'
+      AND pk.id_rekening IS NOT NULL
+      AND NOT EXISTS (
         SELECT 1
         FROM pd_rekonsiliasi r
         WHERE r.no_bukti = pk.no_bukti
@@ -514,19 +620,34 @@ $penerimaanTersedia = $pdo->query("
 $mutasiTersedia = $pdo->query("
     SELECT
         mb.referensi_bank,
+        mb.id_rekening,
+        rb.nama_bank,
         mb.tanggal,
         mb.keterangan,
         mb.jumlah,
         pk.no_bukti AS terhubung_ke
     FROM pd_mutasi_bank mb
+    LEFT JOIN ak_rekening_bank rb
+        ON rb.id_rekening = mb.id_rekening
     LEFT JOIN pd_penerimaan_kas pk
         ON pk.referensi_bank = mb.referensi_bank
-    WHERE NOT EXISTS (
+    WHERE mb.jumlah > 0
+      AND NOT EXISTS (
         SELECT 1
         FROM pd_rekonsiliasi r
         WHERE r.referensi_bank = mb.referensi_bank
     )
     ORDER BY mb.tanggal DESC, mb.referensi_bank DESC
+")->fetchAll(PDO::FETCH_ASSOC);
+
+/*
+ * Rekening bank aktif untuk pencatatan mutasi rekening koran.
+ */
+$daftarRekeningBank = $pdo->query("
+    SELECT id_rekening, nama_bank, no_rekening, atas_nama
+    FROM ak_rekening_bank
+    WHERE status_aktif = 1
+    ORDER BY nama_bank, no_rekening
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 /*
@@ -804,6 +925,42 @@ $totalSelisihBulanIni = (int)$stmtTotalSelisih->fetchColumn();
             margin: 0 0 6px;
         }
 
+        .card-wide {
+            grid-column: 1 / -1;
+        }
+
+        .flash-message {
+            padding: 13px 16px;
+            margin: 0 0 18px;
+            border-radius: 9px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .flash-success {
+            color: #166534;
+            background: #e5f5ed;
+            border: 1px solid #bde5ce;
+        }
+
+        .flash-error {
+            color: #991b1b;
+            background: #fee2e2;
+            border: 1px solid #fecaca;
+        }
+
+        .form-grid-bank {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 14px;
+        }
+
+        @media (max-width: 650px) {
+            .form-grid-bank {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .card-description {
             color: #778985;
             font-size: 12px;
@@ -1075,6 +1232,119 @@ $totalSelisihBulanIni = (int)$stmtTotalSelisih->fetchColumn();
 
     </section>
 
+    <?php if ($pesan !== ''): ?>
+        <div class="flash-message <?= $jenisPesan === 'success' ? 'flash-success' : 'flash-error' ?>">
+            <?= e($pesan) ?>
+        </div>
+    <?php endif; ?>
+
+    <!-- FORM PENCATATAN MUTASI BANK -->
+    <section class="card card-wide">
+        <h2>Catat Mutasi Bank dari Rekening Koran</h2>
+        <p class="card-description">
+            Masukkan transaksi uang masuk sesuai rekening koran atau data bank simulasi yang disediakan untuk pengujian.
+            Mutasi tidak dibuat otomatis dari penerimaan kas, agar pencocokan tetap independen.
+        </p>
+
+        <?php if (!$daftarRekeningBank): ?>
+            <div class="help-text">Belum ada rekening bank aktif. Aktifkan atau daftarkan rekening pada master Rekening Bank terlebih dahulu.</div>
+        <?php else: ?>
+            <form method="POST" data-popup-confirm="Simpan mutasi masuk sesuai rekening koran ini?">
+                <input type="hidden" name="aksi" value="simpan_mutasi">
+
+                <div class="form-grid-bank">
+                    <div class="form-group">
+                        <label for="id_rekening_mutasi">Rekening Bank</label>
+                        <select id="id_rekening_mutasi" name="id_rekening_mutasi" required>
+                            <option value="">-- Pilih Rekening Bank --</option>
+                            <?php foreach ($daftarRekeningBank as $rek): ?>
+                                <option value="<?= (int)$rek['id_rekening'] ?>">
+                                    <?= e($rek['nama_bank']) ?> | <?= e($rek['no_rekening']) ?> | <?= e($rek['atas_nama']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="referensi_mutasi">Referensi Mutasi Bank</label>
+                        <input
+                            type="text"
+                            id="referensi_mutasi"
+                            name="referensi_mutasi"
+                            maxlength="20"
+                            placeholder="Contoh: trf-10298"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="tanggal_mutasi">Tanggal Mutasi</label>
+                        <input
+                            type="date"
+                            id="tanggal_mutasi"
+                            name="tanggal_mutasi"
+                            value="<?= e(date('Y-m-d')) ?>"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="jumlah_mutasi">Nominal Uang Masuk (Rp)</label>
+                        <input
+                            type="number"
+                            id="jumlah_mutasi"
+                            name="jumlah_mutasi"
+                            min="0.01"
+                            step="0.01"
+                            placeholder="Contoh: 1000000"
+                            required
+                        >
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="keterangan_mutasi">Keterangan Rekening Koran</label>
+                    <input
+                        type="text"
+                        id="keterangan_mutasi"
+                        name="keterangan_mutasi"
+                        maxlength="100"
+                        placeholder="Contoh: Transfer masuk dari pelanggan"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label>Dimasukkan Oleh</label>
+                    <?php if ($operatorRekonsiliasi): ?>
+                        <input
+                            type="text"
+                            value="<?= e($operatorRekonsiliasi['nama']) ?> - <?= e($operatorRekonsiliasi['peran']) ?>"
+                            readonly
+                        >
+                    <?php else: ?>
+                        <select name="operator_id" required>
+                            <option value="">-- Pilih Petugas --</option>
+                            <?php foreach ($daftarOperatorRekon as $op): ?>
+                                <option value="<?= (int)$op['id_pengguna'] ?>">
+                                    <?= e($op['nama']) ?> - <?= e($op['peran']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    <?php endif; ?>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Simpan Mutasi Bank
+                </button>
+            </form>
+        <?php endif; ?>
+
+        <div class="note">
+            Isi berdasarkan rekening koran. Untuk demo akademik, gunakan data rekening koran simulasi yang dinyatakan sebagai data uji; jangan mengakuinya sebagai transaksi bank sungguhan.
+            Referensi tidak boleh digunakan dua kali.
+        </div>
+    </section>
+
     <!-- FORM -->
     <section class="content-grid">
 
@@ -1123,6 +1393,7 @@ $totalSelisihBulanIni = (int)$stmtTotalSelisih->fetchColumn();
                                 | <?= e($pk['nama_pelanggan']) ?>
                                 | <?= e(tanggalIndo($pk['tanggal'])) ?>
                                 | <?= e(rupiah($pk['jumlah'])) ?>
+                                | <?= e($pk['nama_bank'] ?? 'Rekening belum bernama') ?>
                                 <?php if (!empty($pk['referensi_bank'])): ?>
                                     | Ref: <?= e($pk['referensi_bank']) ?>
                                 <?php endif; ?>
@@ -1133,7 +1404,7 @@ $totalSelisihBulanIni = (int)$stmtTotalSelisih->fetchColumn();
 
                     <?php if (!$penerimaanTersedia): ?>
                         <div class="help-text">
-                            Tidak ada penerimaan kas yang belum direkonsiliasi.
+                            Tidak ada penerimaan Transfer yang belum direkonsiliasi.
                         </div>
                     <?php endif; ?>
                 </div>
@@ -1148,6 +1419,7 @@ $totalSelisihBulanIni = (int)$stmtTotalSelisih->fetchColumn();
                                 <?= e($mb['referensi_bank']) ?>
                                 | <?= e(tanggalIndo($mb['tanggal'])) ?>
                                 | <?= e(rupiah($mb['jumlah'])) ?>
+                                | <?= e($mb['nama_bank'] ?? 'Bank') ?>
                                 | <?= e($mb['keterangan'] ?? '-') ?>
                                 <?php if (!empty($mb['terhubung_ke'])): ?>
                                     | Terhubung: <?= e($mb['terhubung_ke']) ?>
@@ -1201,10 +1473,9 @@ $totalSelisihBulanIni = (int)$stmtTotalSelisih->fetchColumn();
             </form>
 
             <div class="note">
-                Penerimaan kas yang sudah memiliki referensi bank hanya dapat
-                dicocokkan dengan mutasi menggunakan referensi yang sama.
-                Jika referensinya masih kosong, sistem menghubungkan referensi
-                bank saat rekonsiliasi disimpan.
+                Hanya penerimaan dengan metode Transfer yang tampil di sini.
+                Referensi mutasi dan rekening bank harus sama dengan data pada penerimaan kas.
+                Nominal yang berbeda tetap dapat dicatat sebagai status Selisih untuk pemeriksaan.
             </div>
         </div>
 
