@@ -129,7 +129,7 @@ include 'includes/header.php';
                                 <?php else: ?><?= badge($r['status_verifikasi']) ?><?php endif; ?>
                             </td>
                         </tr>
-                    <?php endwhile; else: ?>
+                    <?php endforeach; else: ?>
                         <tr>
                             <td colspan="7" class="text-center text-muted py-4">Belum ada data pay_absensi. Silakan input melalui form di samping.</td>
                         </tr>
