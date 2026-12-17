@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ['purchasing', 'password', 'Staff Purchasing',             5,  'pengeluaran'],
             ['penjualan',  'password', 'Staff Penjualan',              1,  'penerimaan'],
             ['hr',         'password', 'HR / Payroll',                 11, 'penggajian'],
-            ['finance',    'password', 'Finance & Akuntansi',          14, 'produksi,pengeluaran,penerimaan,penggajian,akuntansi'],
+            ['finance',    'password', 'Finance (Staff Akuntansi)',     13, 'produksi,pengeluaran,penerimaan,penggajian,akuntansi'],
             ['manager',    'password', 'Manajer Keuangan & Akuntansi', 15, 'produksi,pengeluaran,penerimaan,penggajian,akuntansi'],
             ['admin',      'admin123', 'Administrator Terpadu',        16, 'semua'],
         ];
@@ -74,7 +74,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$stmtChk->fetch()) {
                 $nextId = (int)$pdo->query("SELECT COALESCE(MAX(id_user), 0) + 1 FROM ak_pengguna")->fetchColumn();
                 $stmtIns->execute([$nextId, $u, $pw, $nama, $rid, $akses]);
-            } elseif ($u === 'admin') {
+            } else {
+                // Sinkronkan akun default yang sudah ada agar username, password,
+                // role, dan cakupan siklus sesuai daftar akun MuliaFlow terbaru.
                 $stmtUpd->execute([$pw, $nama, $rid, $akses, $u]);
             }
         }
