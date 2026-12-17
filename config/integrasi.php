@@ -16,11 +16,13 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
     if ($lama) return (int)$lama['id_persetujuan_integrasi'];
 
     $json = json_encode(array_values($komponen), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    // RETURNING adalah cara aman mengambil ID pada PostgreSQL/Supabase.
     $ins = $pdo->prepare("INSERT INTO ak_persetujuan_integrasi
         (kode_peristiwa,no_referensi,tanggal,keterangan,no_referensi_bank,komponen_json,status,id_user_pengaju)
-        VALUES (?,?,?,?,?,?,'Menunggu',?)");
+        VALUES (?,?,?,?,?,?,'Menunggu',?) RETURNING id_persetujuan_integrasi");
     $ins->execute([$kode,$referensi,$tanggal,$keterangan,$refBank,$json,$idUser ?: null]);
-    $id = (int)$pdo->lastInsertId();
+    $id = (int)$ins->fetchColumn();
+    if ($id <= 0) throw new RuntimeException('ID antrean persetujuan integrasi tidak berhasil dibuat.');
 
     // Beri notifikasi hanya kepada Manajer Keuangan & Akuntansi aktif.
     $notif = $pdo->prepare("INSERT INTO ak_notifikasi (id_user_penerima,judul,pesan,jenis,no_referensi)
