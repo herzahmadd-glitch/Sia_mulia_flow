@@ -72,7 +72,7 @@ if (isset($_POST['catat_bayar'])) {
 
 $tot_dibayar = row("SELECT COALESCE(SUM(total_bayar),0) s, COUNT(*) c FROM pay_pembayaran_gaji WHERE status='Dibayar'");
 $tot_tunggu  = row("SELECT COALESCE(SUM(total_bayar),0) s, COUNT(*) c FROM pay_pembayaran_gaji WHERE status='Menunggu Persetujuan'");
-$urut = 1 + (int)val("SELECT MAX(CAST(SUBSTRING_INDEX(no_pembayaran,'-',-1) AS UNSIGNED)) FROM pay_pembayaran_gaji");
+$urut = 1 + (int)val("SELECT MAX(NULLIF(regexp_replace(no_pembayaran, '^.*-', ''), '')::integer) FROM pay_pembayaran_gaji");
 $no_pb_next = sprintf('PB-%s-%03d', date('Ym'), $urut);
 $list = rows("SELECT p.*, d.no_daftar_gaji FROM pay_pembayaran_gaji p JOIN pay_daftar_gaji d USING(id_daftar_gaji) ORDER BY p.id_pembayaran DESC");
 $boleh = !$halangan && isStaf();
