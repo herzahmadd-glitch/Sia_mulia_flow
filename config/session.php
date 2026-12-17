@@ -1,5 +1,5 @@
 <?php
-// Handler session berbasis MySQL untuk lingkungan serverless (Vercel) agar login tetap persisten.
+// PostgreSQL session handler for Vercel serverless runtime.
 if (!function_exists('sia_register_mysql_session_handler')) {
     function sia_register_mysql_session_handler(): void
     {
@@ -7,58 +7,75 @@ if (!function_exists('sia_register_mysql_session_handler')) {
             return;
         }
 
-        $host = getenv('DB_HOST') ?: '127.0.0.1';
-        $port = getenv('DB_PORT') ?: '3306';
-        $name = getenv('DB_NAME') ?: 'sia_mulia_flow';
-        $user = getenv('DB_USER') ?: 'root';
-        $pass = getenv('DB_PASS') !== false ? getenv('DB_PASS') : '';
+        $host = getenv('DB_HOST') ?: 'db.bcflsnzwpcjdwrwhnqjo.supabase.co';
+        $port = getenv('DB_PORT') ?: '5432';
+        $name = getenv('DB_NAME') ?: 'postgres';
+        $user = getenv('DB_USER') ?: 'postgres';
+        $pass = getenv('DB_PASS') ?: '';
 
-        $options = [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ];
-        $ssl = strtolower((string)(getenv('DB_SSL') ?: ''));
-        if (in_array($ssl, ['1', 'true', 'yes', 'required'], true) && defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
-            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+        if ($pass === '' || !extension_loaded('pdo_pgsql')) {
+            error_log('MuliaFlow session handler: DB_PASS missing or pdo_pgsql unavailable.');
+            return;
         }
 
         try {
-            $pdo = new PDO("mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4", $user, $pass, $options);
-            $pdo->exec("CREATE TABLE IF NOT EXISTS sia_sessions (
-                id VARCHAR(128) NOT NULL PRIMARY KEY,
-                data MEDIUMBLOB NOT NULL,
-                last_access INT UNSIGNED NOT NULL,
-                INDEX idx_last_access (last_access)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+            $pdo = new PDO(
+                "pgsql:host={$host};port={$port};dbname={$name};sslmode=require",
+                $user,
+                $pass,
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_EMULATE_PREPARES => false,
+                ]
+            );
+
+            $pdo->exec("CREATE TABLE IF NOT EXISTS public.sia_sessions (
+                id VARCHAR(128) PRIMARY KEY,
+                data BYTEA NOT NULL,
+                last_access BIGINT NOT NULL
+            )");
+            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sia_sessions_last_access ON public.sia_sessions (last_access)");
+
         } catch (Throwable $e) {
-            return; // Fallback ke file session bawaan jika DB belum siap
+            error_log('MuliaFlow PostgreSQL session setup failed: ' . $e->getMessage());
+            return; // fallback to PHP's default session handler
         }
 
         $handler = new class($pdo) implements SessionHandlerInterface {
             private PDO $pdo;
+
             public function __construct(PDO $pdo) { $this->pdo = $pdo; }
             public function open(string $path, string $name): bool { return true; }
             public function close(): bool { return true; }
+
             public function read(string $id): string|false {
-                $st = $this->pdo->prepare('SELECT data FROM sia_sessions WHERE id = ? LIMIT 1');
+                $st = $this->pdo->prepare('SELECT data FROM public.sia_sessions WHERE id = ? LIMIT 1');
                 $st->execute([$id]);
                 $row = $st->fetch();
                 return $row ? (string)$row['data'] : '';
             }
+
             public function write(string $id, string $data): bool {
                 $st = $this->pdo->prepare(
-                    'INSERT INTO sia_sessions (id, data, last_access) VALUES (?, ?, ?)
-                     ON DUPLICATE KEY UPDATE data = VALUES(data), last_access = VALUES(last_access)'
+                    'INSERT INTO public.sia_sessions (id, data, last_access)
+                     VALUES (?, ?, ?)
+                     ON CONFLICT (id) DO UPDATE
+                     SET data = EXCLUDED.data, last_access = EXCLUDED.last_access'
                 );
-                return $st->execute([$id, $data, time()]);
+                $st->bindValue(1, $id, PDO::PARAM_STR);
+                $st->bindValue(2, $data, PDO::PARAM_LOB);
+                $st->bindValue(3, time(), PDO::PARAM_INT);
+                return $st->execute();
             }
+
             public function destroy(string $id): bool {
-                $st = $this->pdo->prepare('DELETE FROM sia_sessions WHERE id = ?');
+                $st = $this->pdo->prepare('DELETE FROM public.sia_sessions WHERE id = ?');
                 return $st->execute([$id]);
             }
+
             public function gc(int $max_lifetime): int|false {
-                $st = $this->pdo->prepare('DELETE FROM sia_sessions WHERE last_access < ?');
+                $st = $this->pdo->prepare('DELETE FROM public.sia_sessions WHERE last_access < ?');
                 $st->execute([time() - $max_lifetime]);
                 return $st->rowCount();
             }
