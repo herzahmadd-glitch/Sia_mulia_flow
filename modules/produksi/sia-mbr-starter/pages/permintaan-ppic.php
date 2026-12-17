@@ -58,7 +58,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: index.php?page=permintaan-ppic'); exit;
 }
 
-$rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_barang, b.satuan, j.nama_produk
+$rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_barang, b.satuan, j.nama_produk,
+    (SELECT string_agg(a.no_perintah || ' (' || a.qty_alokasi::text || ')', ', ' ORDER BY a.no_perintah)
+     FROM sia_alokasi_produksi_so a WHERE a.id_permintaan=q.id) AS daftar_alokasi
     FROM sia_permintaan_produksi_so q
     JOIN pd_sales_order so ON so.no_so=q.no_so
     JOIN pd_barang b ON b.kode_barang=q.kode_barang
@@ -68,8 +70,8 @@ $rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_bara
 <div class="welcome-row"><div><p class="eyebrow">INTEGRASI REVENUE → PRODUCTION</p><h1>Antrean Permintaan PPIC</h1><p class="muted">Kebutuhan produksi dihitung dari Sales Order, stok penjualan, perintah produksi terbuka, dan pemetaan produk. PPIC tetap meninjau sebelum membuat perintah produksi.</p></div></div>
 <?php if ($flashData): ?><div class="alert alert-<?= $flashData['type']==='error'?'error':'success' ?>"><?= h($flashData['message']) ?></div><?php endif; ?>
 <section class="panel table-panel"><div class="panel-heading"><div><h2>Permintaan dari Sales Order</h2><p>Stok tidak dikurangi saat antrean dibuat. Penerimaan barang jadi tetap menjadi proses yang menambah stok.</p></div></div>
-<div class="table-wrap"><table class="master-table"><thead><tr><th>Sales Order</th><th>Produk Penjualan</th><th>Qty Pesanan</th><th>Stok PD</th><th>Produksi Terbuka</th><th>Kebutuhan Produksi</th><th>Produk Produksi</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
-<?php if (!$rows): ?><tr><td colspan="9" class="empty-cell">Belum ada Sales Order yang masuk antrean PPIC.</td></tr><?php endif; ?>
+<div class="table-wrap"><table class="master-table"><thead><tr><th>Sales Order</th><th>Produk Penjualan</th><th>Qty Pesanan</th><th>Stok PD</th><th>Produksi Terbuka</th><th>Kebutuhan Produksi</th><th>Produk Produksi</th><th>Alokasi Perintah</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+<?php if (!$rows): ?><tr><td colspan="10" class="empty-cell">Belum ada Sales Order yang masuk antrean PPIC.</td></tr><?php endif; ?>
 <?php foreach ($rows as $r): ?><tr>
 <td><strong><?= h($r['no_so']) ?></strong><small class="muted"><?= h($r['tanggal']) ?> · <?= h($r['status_so']) ?></small></td>
 <td><?= h($r['nama_barang']) ?> <small class="muted">(<?= h($r['kode_barang']) ?>)</small></td>
@@ -78,6 +80,7 @@ $rows = $pdo->query("SELECT q.*, so.tanggal, so.status AS status_so, b.nama_bara
 <td><?= formatQuantity($r['qty_perintah_terbuka']) ?></td>
 <td><strong><?= formatQuantity($r['qty_kebutuhan_produksi']) ?></strong></td>
 <td><?= h($r['nama_produk'] ?: ($r['id_barang_produksi'] ?: 'Belum dipetakan')) ?></td>
+<td><?= h($r['daftar_alokasi'] ?: 'Belum ada alokasi') ?></td>
 <td><?= h($r['status']) ?></td><td>
 <?php if ($r['status']==='PERLU_PPIC'): ?><form method="post" action="index.php?page=permintaan-ppic" class="form-grid" style="min-width:220px"><?= csrfField() ?><input type="hidden" name="queue_id" value="<?= (int)$r['id'] ?>"><label class="form-field"><span>Mulai</span><input class="form-control" type="date" name="tanggal_mulai" value="<?= date('Y-m-d') ?>" required></label><label class="form-field"><span>Selesai</span><input class="form-control" type="date" name="tanggal_selesai" value="<?= date('Y-m-d',strtotime('+2 days')) ?>" required></label><button class="button button-primary" type="submit">Buat Perintah Produksi</button></form>
 <?php elseif ($r['status']==='PERINTAH_DIBUAT'): ?><?= h($r['no_perintah']) ?>
