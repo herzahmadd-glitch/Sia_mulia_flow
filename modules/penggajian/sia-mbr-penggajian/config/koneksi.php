@@ -103,7 +103,7 @@ function siaSinkronBiayaTklPayroll($idDaftarGaji) {
         return ['masuk' => 0, 'dilewati' => 0];
     }
 
-    // Jangan mengasumsikan ID pengguna antar-modul sama. Cari akun akuntansi produksi.
+    // Cari operator produksi sebelum transaksi agar transaksi singkat.
     $operatorProduksi = (int)(val("SELECT id_user FROM pr_pengguna
         WHERE status_aktif=1 AND (peran LIKE '%Akuntansi%' OR peran LIKE '%Akuntan%')
         ORDER BY id_user LIMIT 1") ?? 0);
@@ -111,23 +111,26 @@ function siaSinkronBiayaTklPayroll($idDaftarGaji) {
         return ['masuk' => 0, 'dilewati' => 0, 'alasan' => 'Akun Staff Akuntansi Produksi belum tersedia.'];
     }
 
-    $data = rows("SELECT t.id_jam_tkl, t.tanggal, t.no_pesanan, t.biaya_tkl, k.nama
-        FROM pay_jam_kerja_tkl t
-        JOIN pay_karyawan k ON k.id_karyawan=t.id_karyawan
-        JOIN pay_detail_gaji dg ON dg.id_karyawan=t.id_karyawan AND dg.id_daftar_gaji=?
-        JOIN pay_periode_gaji pg ON pg.id_periode=(SELECT id_periode FROM pay_daftar_gaji WHERE id_daftar_gaji=?)
-        JOIN pr_perintah_produksi pp ON pp.no_perintah=t.no_pesanan
-        LEFT JOIN pr_hpp_produksi h ON h.no_perintah=pp.no_perintah
-        LEFT JOIN sia_integrasi_payroll_tkl x ON x.id_jam_tkl=t.id_jam_tkl
-        WHERE t.tanggal BETWEEN pg.tanggal_mulai AND pg.tanggal_akhir
-          AND t.status='Terverifikasi' AND x.id_jam_tkl IS NULL AND h.no_perintah IS NULL
-          AND pp.status_produksi IN ('Direncanakan','Berjalan','Pemeriksaan Mutu','Produksi Ulang','Disetujui')
-        ORDER BY t.tanggal, t.id_jam_tkl", [$idDaftarGaji, $idDaftarGaji]);
-
     $masuk = 0;
     $dilewati = 0;
     $conn->beginTransaction();
     try {
+        // Kunci baris timesheet selama pemeriksaan dan pemindahan.
+        // Ini mencegah dua persetujuan payroll memindahkan biaya TKL bersamaan.
+        $data = rows("SELECT t.id_jam_tkl, t.tanggal, t.no_pesanan, t.biaya_tkl, k.nama
+            FROM pay_jam_kerja_tkl t
+            JOIN pay_karyawan k ON k.id_karyawan=t.id_karyawan
+            JOIN pay_detail_gaji dg ON dg.id_karyawan=t.id_karyawan AND dg.id_daftar_gaji=?
+            JOIN pay_periode_gaji pg ON pg.id_periode=(SELECT id_periode FROM pay_daftar_gaji WHERE id_daftar_gaji=?)
+            JOIN pr_perintah_produksi pp ON pp.no_perintah=t.no_pesanan
+            LEFT JOIN pr_hpp_produksi h ON h.no_perintah=pp.no_perintah
+            LEFT JOIN sia_integrasi_payroll_tkl x ON x.id_jam_tkl=t.id_jam_tkl
+            WHERE t.tanggal BETWEEN pg.tanggal_mulai AND pg.tanggal_akhir
+              AND t.status='Terverifikasi' AND x.id_jam_tkl IS NULL AND h.no_perintah IS NULL
+              AND pp.status_produksi IN ('Direncanakan','Berjalan','Pemeriksaan Mutu','Produksi Ulang','Disetujui')
+            ORDER BY t.tanggal, t.id_jam_tkl
+            FOR UPDATE OF t", [$idDaftarGaji, $idDaftarGaji]);
+
         $insBiaya=$conn->prepare("INSERT INTO pr_biaya_produksi
             (no_perintah,jenis_biaya,keterangan,jumlah_biaya,tanggal_catat,id_user_akuntansi)
             VALUES (?,'TKL',?,?,?,?) RETURNING id_biaya");
