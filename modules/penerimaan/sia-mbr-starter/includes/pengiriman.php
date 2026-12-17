@@ -130,7 +130,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
                 ORDER BY sod.kode_barang, sod.id_detail
-                FOR UPDATE OF b
             ");
 
             $stmtDetail->execute([$noSO]);
@@ -146,6 +145,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             $detailBarang = array_values($detailGrouped);
+
+            // Kunci saldo per kode barang setelah agregasi; PostgreSQL tidak
+            // mengizinkan FOR UPDATE pada SELECT yang memakai fungsi agregat.
+            // Urutan kode yang konsisten mengurangi risiko deadlock lintas transaksi.
+            $stmtLockBarang = $pdo->prepare("
+                SELECT kode_barang
+                FROM pd_barang
+                WHERE kode_barang = ?
+                FOR UPDATE
+            ");
+            foreach ($detailBarang as $barangLock) {
+                $stmtLockBarang->execute([$barangLock['kode_barang']]);
+                if (!$stmtLockBarang->fetchColumn()) {
+                    throw new Exception('Data stok barang tidak ditemukan: ' . $barangLock['kode_barang']);
+                }
+            }
 
             if (count($detailBarang) === 0) {
                 throw new Exception('Sales Order belum memiliki detail pd_barang.');
@@ -293,7 +308,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
                 ORDER BY sod.kode_barang, sod.id_detail
-                FOR UPDATE OF b
             ");
 
             $stmtDetail->execute([$suratJalan['no_so']]);
@@ -309,6 +323,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             $detailBarang = array_values($detailGrouped);
+
+            // Kunci saldo per kode barang setelah agregasi; PostgreSQL tidak
+            // mengizinkan FOR UPDATE pada SELECT yang memakai fungsi agregat.
+            // Urutan kode yang konsisten mengurangi risiko deadlock lintas transaksi.
+            $stmtLockBarang = $pdo->prepare("
+                SELECT kode_barang
+                FROM pd_barang
+                WHERE kode_barang = ?
+                FOR UPDATE
+            ");
+            foreach ($detailBarang as $barangLock) {
+                $stmtLockBarang->execute([$barangLock['kode_barang']]);
+                if (!$stmtLockBarang->fetchColumn()) {
+                    throw new Exception('Data stok barang tidak ditemukan: ' . $barangLock['kode_barang']);
+                }
+            }
 
             if (count($detailBarang) === 0) {
                 throw new Exception('Detail barang pesanan tidak ditemukan.');
