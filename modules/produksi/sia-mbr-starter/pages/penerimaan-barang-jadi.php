@@ -62,6 +62,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new RuntimeException('Qty PBJ melebihi sisa hasil QC yang lolos setelah memperhitungkan PBJ menunggu persetujuan.');
         }
 
+        // Jika perintah sudah dialokasikan ke SO, PBJ wajib dibagi eksplisit ke alokasi tersebut.
+        $allocationQ = $pdo->prepare("SELECT a.id_alokasi, a.qty_alokasi, q.no_so
+            FROM sia_alokasi_produksi_so a
+            JOIN sia_permintaan_produksi_so q ON q.id=a.id_permintaan
+            WHERE a.no_perintah=? ORDER BY a.id_alokasi FOR UPDATE");
+        $allocationQ->execute([$noPerintah]);
+        $allocations = $allocationQ->fetchAll(PDO::FETCH_ASSOC);
+        $distributionRows = [];
+        if ($allocations) {
+            $distributionTotal = 0.0;
+            foreach ($allocations as $allocation) {
+                $allocationId = (int)$allocation['id_alokasi'];
+                $distributionQty = filter_var($_POST['distribusi'][$allocationId] ?? 0, FILTER_VALIDATE_FLOAT);
+                if ($distributionQty === false || $distributionQty < 0) {
+                    throw new RuntimeException('Qty distribusi PBJ harus angka nol atau lebih.');
+                }
+                if ($distributionQty > 0) {
+                    $distributionRows[] = [$allocationId, (float)$distributionQty];
+                    $distributionTotal += (float)$distributionQty;
+                }
+            }
+            if (abs($distributionTotal - $qtyDiterima) > 0.0005) {
+                throw new RuntimeException('Total distribusi ke SO harus sama persis dengan qty PBJ.');
+            }
+        }
+
         $pdo->prepare("
             INSERT INTO pr_penerimaan_barang_jadi (no_pbj, tanggal, no_perintah, id_barang, qty_diterima, status_persetujuan)
             VALUES (:pbj, CURRENT_DATE, :prd, :brg, :qty, 'Menunggu')
@@ -71,6 +97,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':brg' => $order['id_barang'],
             ':qty' => $qtyDiterima
         ]);
+        if ($distributionRows) {
+            $distributionInsert = $pdo->prepare("INSERT INTO sia_distribusi_pbj_alokasi (no_pbj,id_alokasi,qty_distribusi) VALUES (?,?,?)");
+            foreach ($distributionRows as [$allocationId,$distributionQty]) {
+                $distributionInsert->execute([$noPbj,$allocationId,$distributionQty]);
+            }
+        }
         $pdo->commit();
 
         flash("Dokumen Penerimaan Barang Jadi {$noPbj} berhasil dibuat (menunggu persetujuan Manajer Produksi).");
@@ -80,6 +112,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     header('Location: index.php?page=penerimaan-barang-jadi');
     exit;
+}
+
+$allAllocations = [];
+try {
+    $allAllocations = $pdo->query("SELECT a.id_alokasi,a.no_perintah,a.qty_alokasi,a.qty_diterima,q.no_so,q.kode_barang,b.nama_barang
+        FROM sia_alokasi_produksi_so a
+        JOIN sia_permintaan_produksi_so q ON q.id=a.id_permintaan
+        JOIN pd_barang b ON b.kode_barang=q.kode_barang
+        ORDER BY a.no_perintah,a.id_alokasi")->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    $allAllocations = [];
 }
 
 $receipts = $pdo->query("
@@ -130,6 +173,16 @@ $receipts = $pdo->query("
                 <input type="number" name="qty_diterima" class="form-control" min="1" required placeholder="0">
             </label>
         </div>
+        <?php if ($allAllocations): ?>
+        <div class="panel-heading" style="margin-top:18px"><div><h3>Distribusi PBJ ke Sales Order</h3><p>Isi qty untuk alokasi yang menerima hasil dari perintah produksi terpilih. Total distribusi harus sama dengan qty PBJ.</p></div></div>
+        <div class="table-wrap"><table class="master-table"><thead><tr><th>Perintah</th><th>Sales Order</th><th>Barang</th><th>Qty Alokasi</th><th>Sudah Diterima</th><th>Distribusi PBJ</th></tr></thead><tbody>
+        <?php foreach ($allAllocations as $a): ?><tr>
+        <td><?= h($a['no_perintah']) ?></td><td><?= h($a['no_so']) ?></td><td><?= h($a['nama_barang']) ?></td>
+        <td><?= formatQuantity($a['qty_alokasi']) ?></td><td><?= formatQuantity($a['qty_diterima']) ?></td>
+        <td><input class="form-control" type="number" name="distribusi[<?= (int)$a['id_alokasi'] ?>]" min="0" max="<?= h($a['qty_alokasi']) ?>" step="0.001" value="0"></td>
+        </tr><?php endforeach; ?>
+        </tbody></table></div>
+        <?php endif; ?>
         <div class="form-actions">
             <button type="submit" class="button button-primary">Simpan Penerimaan Barang</button>
         </div>
