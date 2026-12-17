@@ -13,7 +13,7 @@ if (isset($_POST['keputusan'])) {
     if ($tipe === 'dg') {
         $p = row("SELECT * FROM pay_persetujuan_gaji WHERE id_persetujuan=? AND status='Menunggu Persetujuan' AND jenis_dokumen='Daftar Gaji'", [$id]);
         if (!$p) kembali('persetujuan.php', 'Dokumen ini sudah diproses.', 'danger');
-        q("UPDATE pay_persetujuan_gaji SET status=?, catatan=?, tanggal=CURDATE() WHERE id_persetujuan=?", [$keputusan, $catatan, $id]);
+        q("UPDATE pay_persetujuan_gaji SET status=?, catatan=?, tanggal=CURRENT_DATE WHERE id_persetujuan=?", [$keputusan, $catatan, $id]);
         q("UPDATE pay_daftar_gaji SET status=? WHERE id_daftar_gaji=?", [$keputusan, $p['id_daftar_gaji']]);
         if ($keputusan === 'Disetujui') {
             $dokumen = ambilDokumen($p['id_daftar_gaji']);
@@ -44,7 +44,7 @@ if (isset($_POST['keputusan'])) {
         $p = row("SELECT * FROM pay_pembayaran_gaji WHERE id_pembayaran=? AND status='Menunggu Persetujuan'", [$id]);
         if (!$p) kembali('persetujuan.php', 'Dokumen ini sudah diproses.', 'danger');
         q("UPDATE pay_pembayaran_gaji SET status=? WHERE id_pembayaran=?", [$keputusan, $id]);
-        q("INSERT INTO pay_persetujuan_gaji (id_daftar_gaji, jenis_dokumen, tanggal, status, catatan) VALUES (?, 'Pembayaran Gaji', CURDATE(), ?, ?)",
+        q("INSERT INTO pay_persetujuan_gaji (id_daftar_gaji, jenis_dokumen, tanggal, status, catatan) VALUES (?, 'Pembayaran Gaji', CURRENT_DATE, ?, ?)",
           [$p['id_daftar_gaji'], $keputusan, $p['no_pembayaran'] . ($catatan !== '' ? ": $catatan" : '')]);
     }
     $pesanHasil = "Dokumen berhasil " . ($keputusan === 'Disetujui' ? 'disetujui.' : 'ditolak.');
