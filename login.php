@@ -77,7 +77,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Akun yang sudah ada tidak ditimpa saat halaman login dibuka.
             // Ini menjaga password, role, status, dan hak akses yang telah diubah admin. 
         }
-        $stmt = $pdo->prepare("SELECT id_user, username, nama_lengkap, password_hash, siklus_akses FROM ak_pengguna WHERE username = ? AND status_aktif = 1 LIMIT 1");
+        $stmt = $pdo->prepare("SELECT p.id_user, p.username, p.nama_lengkap, p.password_hash, p.siklus_akses,
+                                            r.nama_role
+                                     FROM ak_pengguna p
+                                     LEFT JOIN ak_role r ON r.id_role = p.id_role
+                                     WHERE p.username = ? AND p.status_aktif = 1
+                                     LIMIT 1");
         $stmt->execute([$username]);
         $account = $stmt->fetch();
 
@@ -119,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'id_user'      => (int)$account['id_user'],
                 'username'     => $account['username'],
                 'name'         => $account['nama_lengkap'],
-                'role'         => $account['nama_lengkap'],
+                'role'         => $account['nama_role'] ?? '',
                 'siklus_akses' => $account['siklus_akses'],
             ];
             $_SESSION['sia_cycle'] = $selected;
@@ -132,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'nama_lengkap' => $account['nama_lengkap'],
                 'nama_user'    => $account['nama_lengkap'],
                 'peran'        => $payrollRole,
-                'nama_role'    => $account['nama_lengkap'],
+                'nama_role'    => $account['nama_role'] ?? '',
             ];
 
             header('Location: ' . $base . '/' . $destinations[$selected]);
