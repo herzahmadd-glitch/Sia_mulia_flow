@@ -330,6 +330,7 @@ function rowHtml(c,r,i,actions,key){
         ${["purchase-requisition","purchase-order","receiving"].includes(key)?`<button class="mini-btn" data-detail="${i}">Detail</button>`:""}
         ${canEdit?`<button class="mini-btn" data-edit="${i}">Edit</button>`:""}
         ${canDelete?`<button class="mini-btn" data-delete="${i}">Hapus</button>`:""}
+        ${isPR&&r.status==="DRAFT"?`<button type="button" class="mini-btn" data-pr-decision="DISETUJUI" data-row-index="${i}">Setujui</button><button type="button" class="mini-btn danger" data-pr-decision="DITOLAK" data-row-index="${i}">Tolak</button>`:""}
         ${key==="matching"&&r.result==="PERLU_REVIEW"?`<button class="mini-btn" data-review="${i}">Konfirmasi Review</button>`:""}
         ${key==="approval"&&r.decision==="MENUNGGU"&&r.approval_id&&r.approver_id?`<button type="button" class="mini-btn approval-action" data-payment-decision="DISETUJUI" data-payment-id="${Number(r.payment_id)}" data-approver-id="${Number(r.approver_id)}">Setujui</button><button type="button" class="mini-btn approval-action danger" data-payment-decision="DITOLAK" data-payment-id="${Number(r.payment_id)}" data-approver-id="${Number(r.approver_id)}">Tolak</button>`:(key==="approval"&&r.status==="MENUNGGU_APPROVAL"?`<span class="tag warning">Approver belum tersedia</span>`:"")}
         ${key==="payment"&&r.status==="DISETUJUI"?`<button class="mini-btn" data-settle="${i}">Tandai Dibayar</button>`:""}
@@ -949,8 +950,8 @@ async function openPurchaseOrderForm(index=null){
             prs=allPRs.filter(pr=>Number(pr.pr_id)===Number(existing.pr_id));
             if(!prs.length) throw new Error("Purchase Requisition sumber PO tidak ditemukan.");
         }else{
-            prs=allPRs.filter(pr=>!["DITOLAK","DIPROSES","SELESAI"].includes(pr.status));
-            if(!prs.length) throw new Error("Belum ada PR yang dapat dibuatkan Purchase Order.");
+            prs=allPRs.filter(pr=>pr.status==="DISETUJUI");
+            if(!prs.length) throw new Error("Belum ada PR yang disetujui Manajer untuk dibuatkan Purchase Order.");
         }
 
         if(!suppliers.length) throw new Error("Belum ada pemasok aktif.");
@@ -2177,6 +2178,36 @@ document.addEventListener("click",function(event){
     );
 });
 
+async function decidePurchaseRequisition(prId,decision,button=null){
+    const label=decision==="DISETUJUI"?"menyetujui":"menolak";
+    if(!confirm("Yakin "+label+" Purchase Requisition ini?")) return;
+    if(button){button.disabled=true;button.textContent="Memproses...";}
+    try{
+        const response=await fetch("php/api/purchase_requisitions_approval_decide.php",{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({pr_id:Number(prId),decision})
+        });
+        const result=await response.json();
+        if(!response.ok||!result.success) throw new Error(result.message||"Gagal memproses persetujuan PR.");
+        await renderPage();
+        toast(result.message||"Keputusan PR berhasil disimpan.");
+    }catch(error){
+        alert(error.message);
+        if(button){button.disabled=false;button.textContent=decision==="DISETUJUI"?"Setujui":"Tolak";}
+    }
+}
+
+document.addEventListener("click",function(event){
+    const button=event.target.closest("[data-pr-decision]");
+    if(!button)return;
+    event.preventDefault();
+    if(button.disabled)return;
+    const index=Number(button.dataset.rowIndex);
+    const row=data["purchase-requisition"]?.[index];
+    if(!row?.pr_id){alert("Data PR tidak ditemukan. Muat ulang halaman.");return;}
+    decidePurchaseRequisition(row.pr_id,button.dataset.prDecision,button);
+});
 async function settlePayment(index){
     const row=data.payment[index]; if(!row) return;
     if(!confirm(`Catat voucher ${row.payment_number} sebagai sudah dibayar? Saldo rekening dan sisa utang akan diperbarui.`)) return;
