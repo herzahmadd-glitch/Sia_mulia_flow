@@ -1,13 +1,5 @@
 <?php
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-$base = rtrim((string)($_SESSION['sia_base'] ?? ''), '/');
-$_SESSION = [];
-if (ini_get('session.use_cookies')) {
-    $params = session_get_cookie_params();
-    setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
-}
-session_destroy();
-header('Location: ' . $base . '/login.php');
+// Route production logout through the shared root handler so the PostgreSQL
+// session and the shared authentication cookie are invalidated consistently.
+require_once __DIR__ . '/../../../logout.php';
 exit;
