@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/auth.php';
 $pdo = db();
 $user = currentUser();
 $role = (string)($user['nama_role'] ?? '');
-$isManager = isFullAdmin($user) || stripos($role, 'Manajer Keuangan') !== false || in_array(strtolower((string)($user['username'] ?? '')), ['manager','admin'], true);
+$isManager = isFullAdmin($user) || stripos($role, 'Manajer Keuangan') !== false;
 if (!$isManager) { http_response_code(403); exit('Halaman ini hanya dapat diakses Manajer Keuangan & Akuntansi.'); }
 $pesan = ''; $tipe = 'success';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
