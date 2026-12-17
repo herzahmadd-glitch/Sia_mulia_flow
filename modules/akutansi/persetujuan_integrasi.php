@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $items = $pdo->query("SELECT a.*, p.nama_lengkap AS pengaju, u.nama_lengkap AS penyetuju
  FROM ak_persetujuan_integrasi a LEFT JOIN ak_pengguna p ON p.id_user=a.id_user_pengaju
  LEFT JOIN ak_pengguna u ON u.id_user=a.id_user_penyetuju
- ORDER BY FIELD(a.status,'Menunggu','Gagal','Disetujui','Ditolak'),a.created_at DESC LIMIT 250")->fetchAll(PDO::FETCH_ASSOC);
+ ORDER BY CASE a.status WHEN 'Menunggu' THEN 1 WHEN 'Gagal' THEN 2 WHEN 'Disetujui' THEN 3 WHEN 'Ditolak' THEN 4 ELSE 5 END, a.created_at DESC LIMIT 250")->fetchAll(PDO::FETCH_ASSOC);
 $pageTitle = 'Persetujuan Integrasi'; $activePage = 'persetujuan_integrasi.php';
 include __DIR__ . '/includes/header.php';
 ?>
