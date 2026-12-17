@@ -95,7 +95,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $totalTkl = (float) $biaya['total_tkl'];
             $totalBop = (float) $biaya['total_bop'];
             $totalHpp = $totalBb + $totalTkl + $totalBop;
+            if (!is_finite($totalHpp) || $totalHpp <= 0) {
+                throw new RuntimeException('Total biaya produksi harus lebih dari nol sebelum HPP dapat difinalisasi.');
+            }
             $hppUnit  = round($totalHpp / $qty, 2);
+            if ($hppUnit <= 0) {
+                throw new RuntimeException('HPP per unit tidak valid. Periksa total biaya dan jumlah barang jadi.');
+            }
 
             $pdo->prepare("
                 INSERT INTO pr_hpp_produksi (no_perintah, total_bb, total_tkl, total_bop, total_hpp, qty_jadi, hpp_per_unit, tanggal_hitung, status_persediaan, id_user_akuntansi)
@@ -168,12 +174,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($mapRows->fetchAll(PDO::FETCH_ASSOC) as $mapRow) {
                 $factor = (float)$mapRow['faktor_konversi'];
                 if ($factor <= 0) throw new RuntimeException('Faktor konversi persediaan produksi ke penjualan tidak valid.');
-                $unitCost = $hppUnit / $factor;
-                $pdo->prepare("
+                $unitCost = round($hppUnit / $factor, 2);
+                if (!is_finite($unitCost) || $unitCost <= 0) {
+                    throw new RuntimeException('HPP per satuan Pendapatan tidak valid untuk PBJ ' . $mapRow['no_pbj'] . '.');
+                }
+                $updateMutasiCost = $pdo->prepare("
                     UPDATE pd_mutasi_persediaan
                     SET harga_satuan=?, nilai_mutasi=ROUND(kuantitas * ?, 2)
                     WHERE kode_barang=? AND jenis_mutasi='MASUK_PRODUKSI' AND referensi_sumber=?
-                ")->execute([$unitCost, $unitCost, $mapRow['id_tujuan'], $mapRow['no_pbj']]);
+                ");
+                $updateMutasiCost->execute([$unitCost, $unitCost, $mapRow['id_tujuan'], $mapRow['no_pbj']]);
+                if ($updateMutasiCost->rowCount() !== 1) {
+                    throw new RuntimeException('Nilai mutasi persediaan untuk PBJ ' . $mapRow['no_pbj'] . ' gagal diperbarui ke HPP final.');
+                }
             }
 
             // PR-4: akumulasi biaya produksi menjadi Barang Dalam Proses.
