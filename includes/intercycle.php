@@ -76,6 +76,10 @@ if (!function_exists('siaQueueSalesOrderForPpic')) {
                 LEFT JOIN pr_perintah_produksi pp ON pp.no_perintah=a.no_perintah
                 WHERE q.kode_barang=?
                   AND so.status IN ('Disetujui','Pending')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM pd_surat_jalan sj
+                      WHERE sj.no_so=q.no_so AND sj.status IN ('Dikirim','Diterima')
+                  )
                   AND (so.tanggal < (SELECT tanggal FROM pd_sales_order WHERE no_so=?)
                        OR (so.tanggal = (SELECT tanggal FROM pd_sales_order WHERE no_so=?) AND so.no_so < ?)
                        OR (so.no_so=? AND q.id_detail_so < ?))
