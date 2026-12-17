@@ -166,9 +166,13 @@ try {
         $remaining = (float)$poDetail['quantity']
             - (float)$poDetail['received_quantity'];
 
-        if ($accepted > $remaining + 0.001) {
+        // Jumlah fisik yang datang (termasuk barang yang ditolak QC)
+        // tidak boleh melampaui sisa kuantitas PO. Barang ditolak dapat
+        // diganti pada penerimaan berikutnya karena hanya kuantitas accepted
+        // yang menambah received_quantity PO.
+        if ($received > $remaining + 0.001) {
             throw new InvalidArgumentException(
-                "Jumlah lolos QC melebihi sisa pesanan PO."
+                "Jumlah fisik diterima melebihi sisa kuantitas pesanan PO."
             );
         }
 
@@ -310,8 +314,15 @@ try {
             $mapQ->execute([(string)$poDetail['item_id']]);
             $map = $mapQ->fetch(PDO::FETCH_ASSOC);
             if ($map) {
-                $targetQty = round((float)$detail['accepted'] * (float)$map['faktor_konversi'], 3);
-                $targetUnitCost = (float)$poDetail['unit_price'] / (float)$map['faktor_konversi'];
+                $conversionFactor = (float)$map['faktor_konversi'];
+                if (!is_finite($conversionFactor) || $conversionFactor <= 0) {
+                    throw new RuntimeException('Faktor konversi pemetaan persediaan harus lebih besar dari nol.');
+                }
+                $targetQty = round((float)$detail['accepted'] * $conversionFactor, 3);
+                $targetUnitCost = (float)$poDetail['unit_price'] / $conversionFactor;
+                if (!is_finite($targetQty) || !is_finite($targetUnitCost)) {
+                    throw new RuntimeException('Nilai konversi kuantitas atau biaya persediaan tidak valid.');
+                }
                 $materialQ = $pdo->prepare("SELECT id_bahan, stok_saat_ini, harga_rata_rata
                     FROM pr_bahan_baku WHERE id_bahan=? AND status_aktif=1 FOR UPDATE");
                 $materialQ->execute([$map['id_tujuan']]);
