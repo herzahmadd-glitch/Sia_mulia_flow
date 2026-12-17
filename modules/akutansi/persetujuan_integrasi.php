@@ -28,25 +28,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $dep->execute([$item['no_referensi']]);
                 if ($dep->fetchColumn() !== 'Disetujui') throw new RuntimeException('Setujui PR-BIAYA untuk perintah produksi ini terlebih dahulu.');
             }
-            // Status disetujui di dalam transaksi yang sama; prosedur SQL memeriksa bukti ini.
-            $mark = $pdo->prepare("UPDATE ak_persetujuan_integrasi SET status='Disetujui',id_user_penyetuju=?,catatan_penyetuju=?,decided_at=NOW() WHERE id_persetujuan_integrasi=?");
-            $mark->execute([(int)$user['id_user'],$catatan,$id]);
+            // Bentuk jurnal langsung melalui PDO PostgreSQL; tidak memanggil stored procedure MySQL.
+            require_once __DIR__ . '/../../config/postgresql_journal.php';
             $komponen = json_decode($item['komponen_json'], true, 512, JSON_THROW_ON_ERROR);
-            $call = $pdo->prepare('CALL sp_terima_peristiwa(?,?,?,?,?,?,?,@sia_no_jurnal,@sia_status)');
-            $call->execute([$item['kode_peristiwa'],$item['no_referensi'],$item['tanggal'],json_encode($komponen,JSON_UNESCAPED_UNICODE),(int)$item['id_user_pengaju'],$item['no_referensi_bank'],$item['keterangan']]);
-            do { if ($call->columnCount()) $call->fetchAll(PDO::FETCH_ASSOC); } while ($call->nextRowset());
-            $result = $pdo->query('SELECT @sia_no_jurnal AS no_jurnal,@sia_status AS status')->fetch(PDO::FETCH_ASSOC);
-            if (($result['status'] ?? '') !== 'Berhasil' || empty($result['no_jurnal'])) {
-                $err = 'Prosedur jurnal tidak berhasil memproses dokumen. Periksa antrean jurnal.';
-                $u = $pdo->prepare("UPDATE ak_persetujuan_integrasi SET status='Gagal',id_user_penyetuju=?,catatan_penyetuju=?,pesan_error=?,decided_at=NOW() WHERE id_persetujuan_integrasi=?");
-                $u->execute([(int)$user['id_user'],$catatan,$err,$id]);
-                $pesan = $err; $tipe = 'warning';
-            } else {
-                $u = $pdo->prepare("UPDATE ak_persetujuan_integrasi SET status='Disetujui',id_user_penyetuju=?,catatan_penyetuju=?,no_jurnal=?,decided_at=NOW() WHERE id_persetujuan_integrasi=?");
-                $u->execute([(int)$user['id_user'],$catatan,$result['no_jurnal'],$id]);
+            $noJurnal = siaPostApprovedIntegration(
+                $pdo,
+                $item,
+                $komponen,
+                (int)($item['id_user_pengaju'] ?: $user['id_user'])
+            );
+            $u = $pdo->prepare("UPDATE ak_persetujuan_integrasi
+                SET status='Disetujui',id_user_penyetuju=?,catatan_penyetuju=?,no_jurnal=?,pesan_error=NULL,decided_at=NOW()
+                WHERE id_persetujuan_integrasi=?");
+            $u->execute([(int)$user['id_user'],$catatan,$noJurnal,$id]);
                 if ($item['kode_peristiwa'] === 'PR-HPP') {
                     $up = $pdo->prepare("UPDATE pr_hpp_produksi SET no_jurnal=?,status_persediaan='Sudah Dipindah' WHERE no_perintah=?");
-                    $up->execute([$result['no_jurnal'],$item['no_referensi']]);
+                    $up->execute([$noJurnal,$item['no_referensi']]);
                 }
                 if (in_array($item['kode_peristiwa'], ['UM-BANK-BEBAN','UM-BANK-BUNGA'], true) && str_starts_with($item['no_referensi'], 'MB-')) {
                     $mutationId = (int)substr($item['no_referensi'], 3);
