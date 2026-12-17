@@ -56,7 +56,7 @@ function pengguna() {
     // Username bukan bukti kewenangan. Tentukan hak payroll dari role pusat.
     $peran = strpos($role, 'manajer') !== false
         ? 'manajer'
-        : ((strpos($role, 'staff') !== false || strpos($role, 'staf') !== false) ? 'staf' : 'none');
+        : ((strpos($role, 'hrd') !== false || strpos($role, 'msdm') !== false) ? 'staf' : 'none');
     return array_merge($u, ['peran' => $peran]);
 }
 function payrollFullAccess(): bool {
