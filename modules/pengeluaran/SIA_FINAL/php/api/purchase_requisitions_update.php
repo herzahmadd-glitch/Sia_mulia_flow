@@ -38,13 +38,13 @@ try {
         throw new InvalidArgumentException('Hanya PR berstatus DRAFT yang dapat diedit.');
     }
 
-    $employeeCheck = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active = 1');
+    $employeeCheck = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active IS TRUE');
     $employeeCheck->execute([$employeeId]);
     if (!$employeeCheck->fetch()) {
         throw new InvalidArgumentException('Pemohon tidak ditemukan atau tidak aktif.');
     }
 
-    $itemCheck = $pdo->prepare('SELECT item_id FROM pg_items WHERE item_id = ? AND is_active = 1');
+    $itemCheck = $pdo->prepare('SELECT item_id FROM pg_items WHERE item_id = ? AND is_active IS TRUE');
     foreach ($details as $detail) {
         $itemId = filter_var($detail['item_id'] ?? null, FILTER_VALIDATE_INT);
         $quantity = $detail['quantity'] ?? null;
