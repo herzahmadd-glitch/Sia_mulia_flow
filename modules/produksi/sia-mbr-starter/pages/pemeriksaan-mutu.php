@@ -18,6 +18,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $qtyTidakLolos = (int) ($_POST['qty_tidak_lolos'] ?? 0);
         $catatan = trim($_POST['catatan'] ?? '');
 
+        if (!in_array($hasil, ['Sesuai', 'Tidak Sesuai'], true)) {
+            throw new RuntimeException('Hasil pemeriksaan mutu tidak valid.');
+        }
+        if ($qtyLolos < 0 || $qtyTidakLolos < 0 || ($qtyLolos + $qtyTidakLolos) <= 0) {
+            throw new RuntimeException('Jumlah lolos dan reject harus valid serta totalnya lebih dari 0.');
+        }
+        if (($hasil === 'Sesuai' && $qtyLolos <= 0) || ($hasil === 'Tidak Sesuai' && $qtyTidakLolos <= 0)) {
+            throw new RuntimeException('Jumlah hasil QC tidak sesuai dengan keputusan mutu.');
+        }
+
+        $pdo->beginTransaction();
+        $orderQ = $pdo->prepare("SELECT qty_rencana, status_produksi FROM pr_perintah_produksi WHERE no_perintah = :no FOR UPDATE");
+        $orderQ->execute([':no' => $noPerintah]);
+        $order = $orderQ->fetch(PDO::FETCH_ASSOC);
+        if (!$order || $order['status_produksi'] !== 'Berjalan') {
+            throw new RuntimeException('Perintah produksi tidak ditemukan atau tidak sedang berjalan.');
+        }
+        $usedQ = $pdo->prepare("SELECT COALESCE(SUM(qty_lolos + qty_tidak_lolos), 0) FROM pr_pemeriksaan_mutu WHERE no_perintah = :no");
+        $usedQ->execute([':no' => $noPerintah]);
+        $qtySudahDiperiksa = (int) $usedQ->fetchColumn();
+        if ($qtySudahDiperiksa + $qtyLolos + $qtyTidakLolos > (int) $order['qty_rencana']) {
+            throw new RuntimeException('Total hasil QC melebihi jumlah rencana produksi.');
+        }
+
         $stmt = $pdo->prepare("
             INSERT INTO pr_pemeriksaan_mutu (no_perintah, tanggal_periksa, hasil, qty_lolos, qty_tidak_lolos, catatan, id_user_qc)
             VALUES (:prd, CURRENT_DATE, :hasil, :lolos, :gagal, :cat, :uid)
@@ -30,8 +54,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':cat' => $catatan ?: null,
             ':uid' => $uid
         ]);
+        $pdo->commit();
         flash("Hasil pemeriksaan mutu untuk {$noPerintah} berhasil disimpan.");
     } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         flash($e->getMessage(), 'error');
     }
     header('Location: index.php?page=pemeriksaan-mutu');
