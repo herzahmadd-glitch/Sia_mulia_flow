@@ -129,13 +129,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INNER JOIN pd_barang b
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
-                GROUP BY sod.kode_barang, b.nama_barang, b.satuan, b.stok, b.harga_standar
-                ORDER BY sod.kode_barang
+                ORDER BY sod.kode_barang, sod.id_detail
                 FOR UPDATE OF b
             ");
 
             $stmtDetail->execute([$noSO]);
             $detailBarang = $stmtDetail->fetchAll(PDO::FETCH_ASSOC);
+            $detailGrouped = [];
+            foreach ($detailBarang as $detailRow) {
+                $kode = (string)$detailRow['kode_barang'];
+                if (!isset($detailGrouped[$kode])) {
+                    $detailGrouped[$kode] = $detailRow;
+                    $detailGrouped[$kode]['qty'] = (float)$detailRow['qty'];
+                } else {
+                    $detailGrouped[$kode]['qty'] += (float)$detailRow['qty'];
+                }
+            }
+            $detailBarang = array_values($detailGrouped);
 
             if (count($detailBarang) === 0) {
                 throw new Exception('Sales Order belum memiliki detail pd_barang.');
@@ -282,13 +292,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 INNER JOIN pd_barang b
                     ON b.kode_barang = sod.kode_barang
                 WHERE sod.no_so = ?
-                GROUP BY sod.kode_barang, b.nama_barang, b.satuan, b.stok, b.harga_standar
-                ORDER BY sod.kode_barang
+                ORDER BY sod.kode_barang, sod.id_detail
                 FOR UPDATE OF b
             ");
 
             $stmtDetail->execute([$suratJalan['no_so']]);
             $detailBarang = $stmtDetail->fetchAll(PDO::FETCH_ASSOC);
+            $detailGrouped = [];
+            foreach ($detailBarang as $detailRow) {
+                $kode = (string)$detailRow['kode_barang'];
+                if (!isset($detailGrouped[$kode])) {
+                    $detailGrouped[$kode] = $detailRow;
+                    $detailGrouped[$kode]['qty'] = (float)$detailRow['qty'];
+                } else {
+                    $detailGrouped[$kode]['qty'] += (float)$detailRow['qty'];
+                }
+            }
+            $detailBarang = array_values($detailGrouped);
 
             if (count($detailBarang) === 0) {
                 throw new Exception('Detail barang pesanan tidak ditemukan.');
