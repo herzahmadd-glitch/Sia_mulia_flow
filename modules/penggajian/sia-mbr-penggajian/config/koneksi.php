@@ -1,6 +1,6 @@
 <?php
 date_default_timezone_set('Asia/Jakarta');
-session_start();
+// Register the shared PostgreSQL-backed session handler before starting a session.
 $GLOBALS['SIA_REQUIRED_CYCLE'] = 'penggajian';
 require_once __DIR__ . '/../../../../config/guard.php';
 
