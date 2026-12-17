@@ -23,7 +23,7 @@ try {
     if (!$receipt) throw new InvalidArgumentException('Penerimaan barang tidak ditemukan.');
     if ((int)$receipt['po_id']!==(int)$invoice['po_id']) throw new InvalidArgumentException('PO pada faktur dan penerimaan harus sama.');
     if (!in_array($receipt['status'],['DITERIMA','DITERIMA_SEBAGIAN'],true)) throw new InvalidArgumentException('Penerimaan belum selesai diperiksa QC.');
-    $q=$pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id=? AND is_active=1");
+    $q=$pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id=? AND is_active IS TRUE");
     $q->execute([$matchedBy]); if (!$q->fetch()) throw new InvalidArgumentException('Pemeriksa tidak ditemukan atau tidak aktif.');
     $q=$pdo->prepare("SELECT COUNT(*) FROM pg_three_way_matchings WHERE invoice_id=? AND result IN ('COCOK','PERLU_REVIEW')");
     $q->execute([$invoiceId]);
