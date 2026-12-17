@@ -231,6 +231,7 @@ try {
             status,
             created_by
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'MENUNGGU_MATCHING', ?)
+        RETURNING invoice_id
     ");
 
     $stmt->execute([
@@ -247,7 +248,8 @@ try {
         $createdBy
     ]);
 
-    $invoiceId = (int)$pdo->lastInsertId();
+    $invoiceId = (int)$stmt->fetchColumn();
+    if ($invoiceId <= 0) throw new RuntimeException("ID faktur gagal dibuat oleh PostgreSQL.");
 
     // Simpan rincian faktur
     $stmt = $pdo->prepare("
