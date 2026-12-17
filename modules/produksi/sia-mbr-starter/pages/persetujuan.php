@@ -125,24 +125,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     WHERE jenis_integrasi='PRODUKSI_KE_PENDAPATAN' AND id_sumber=? AND aktif IS TRUE");
                 $mapQ->execute([$pbj['id_barang']]);
                 $map = $mapQ->fetch(PDO::FETCH_ASSOC);
-                if ($map) {
-                    $pdQty = round((float)$pbj['qty_diterima'] * (float)$map['faktor_konversi'], 3);
-                    $pdItemQ = $pdo->prepare("SELECT kode_barang, harga_standar FROM pd_barang WHERE kode_barang=? FOR UPDATE");
-                    $pdItemQ->execute([$map['id_tujuan']]);
-                    $pdItem = $pdItemQ->fetch(PDO::FETCH_ASSOC);
-                    if (!$pdItem) throw new RuntimeException('Pemetaan PBJ mengarah ke barang Pendapatan yang tidak ditemukan.');
-                    $dupeQ = $pdo->prepare("SELECT 1 FROM pd_mutasi_persediaan WHERE kode_barang=? AND jenis_mutasi='MASUK_PRODUKSI' AND referensi_sumber=? LIMIT 1");
-                    $dupeQ->execute([$map['id_tujuan'], $noPbj]);
-                    if (!$dupeQ->fetchColumn()) {
-                        $costQ = $pdo->prepare('SELECT hpp_per_unit FROM pr_barang_jadi WHERE id_barang=?');
-                        $costQ->execute([$pbj['id_barang']]);
-                        $productionCost = (float)$costQ->fetchColumn();
-                        $salesUnitCost = $productionCost > 0 ? $productionCost / (float)$map['faktor_konversi'] : (float)$pdItem['harga_standar'];
-                        $pdo->prepare('UPDATE pd_barang SET stok = stok + ? WHERE kode_barang=?')->execute([$pdQty, $map['id_tujuan']]);
-                        $pdo->prepare("INSERT INTO pd_mutasi_persediaan (kode_barang,jenis_mutasi,referensi_sumber,kuantitas,harga_satuan,nilai_mutasi)
-                            VALUES (?,'MASUK_PRODUKSI',?,?,?,?)")->execute([$map['id_tujuan'],$noPbj,$pdQty,$salesUnitCost,round($pdQty*$salesUnitCost,2)]);
-                    }
+                if (!$map) {
+                    throw new RuntimeException('Barang jadi belum memiliki pemetaan aktif ke Persediaan Pendapatan. Lengkapi pemetaan sebelum menyetujui PBJ.');
                 }
+
+                $factor = (float)$map['faktor_konversi'];
+                if ($factor <= 0) {
+                    throw new RuntimeException('Faktor konversi Produksi ke Pendapatan harus lebih besar dari 0.');
+                }
+                $pdQty = round((float)$pbj['qty_diterima'] * $factor, 3);
+                if ($pdQty <= 0) {
+                    throw new RuntimeException('Kuantitas hasil konversi PBJ tidak valid.');
+                }
+
+                $pdItemQ = $pdo->prepare("SELECT kode_barang, harga_standar FROM pd_barang WHERE kode_barang=? FOR UPDATE");
+                $pdItemQ->execute([$map['id_tujuan']]);
+                $pdItem = $pdItemQ->fetch(PDO::FETCH_ASSOC);
+                if (!$pdItem) {
+                    throw new RuntimeException('Pemetaan PBJ mengarah ke barang Pendapatan yang tidak ditemukan.');
+                }
+
+                $dupeQ = $pdo->prepare("SELECT 1 FROM pd_mutasi_persediaan WHERE kode_barang=? AND jenis_mutasi='MASUK_PRODUKSI' AND referensi_sumber=? LIMIT 1");
+                $dupeQ->execute([$map['id_tujuan'], $noPbj]);
+                if ($dupeQ->fetchColumn()) {
+                    throw new RuntimeException('Mutasi stok untuk PBJ ini sudah tercatat. Persetujuan ganda dibatalkan untuk menjaga saldo.');
+                }
+
+                $costQ = $pdo->prepare('SELECT hpp_per_unit FROM pr_barang_jadi WHERE id_barang=?');
+                $costQ->execute([$pbj['id_barang']]);
+                $productionCost = (float)$costQ->fetchColumn();
+                $salesUnitCost = $productionCost > 0 ? $productionCost / $factor : (float)$pdItem['harga_standar'];
+                if ($salesUnitCost < 0) {
+                    throw new RuntimeException('Biaya per unit hasil konversi tidak valid.');
+                }
+
+                $updatePdStock = $pdo->prepare('UPDATE pd_barang SET stok = stok + ? WHERE kode_barang=?');
+                $updatePdStock->execute([$pdQty, $map['id_tujuan']]);
+                if ($updatePdStock->rowCount() !== 1) {
+                    throw new RuntimeException('Saldo Persediaan Pendapatan gagal diperbarui.');
+                }
+
+                $pdo->prepare("INSERT INTO pd_mutasi_persediaan (kode_barang,jenis_mutasi,referensi_sumber,kuantitas,harga_satuan,nilai_mutasi)
+                    VALUES (?,'MASUK_PRODUKSI',?,?,?,?)")->execute([$map['id_tujuan'],$noPbj,$pdQty,$salesUnitCost,round($pdQty*$salesUnitCost,2)]);
             }
 
             $pdo->commit();
