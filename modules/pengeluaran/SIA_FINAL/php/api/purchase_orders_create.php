@@ -71,8 +71,8 @@ try {
         throw new InvalidArgumentException("Purchase Requisition tidak ditemukan.");
     }
 
-    if (in_array($pr['status'], ['DITOLAK', 'DIPROSES', 'SELESAI'])) {
-        throw new InvalidArgumentException("PR sudah ditolak atau sedang/sudah diproses.");
+    if ($pr['status'] !== 'DISETUJUI') {
+        throw new InvalidArgumentException("PO hanya dapat dibuat dari PR yang sudah disetujui Manajer.");
     }
 
     // Satu PR hanya dibuatkan satu PO aktif pada versi ini
