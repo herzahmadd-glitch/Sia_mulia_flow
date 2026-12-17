@@ -36,7 +36,7 @@ try {
         throw new InvalidArgumentException('Catatan ini tidak lagi menunggu review.');
     }
 
-    $stmt = $pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active = 1");
+    $stmt = $pdo->prepare("SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active IS TRUE");
     $stmt->execute([$reviewedBy]);
     if (!$stmt->fetch()) {
         throw new InvalidArgumentException('Karyawan reviewer tidak aktif atau tidak ditemukan.');
