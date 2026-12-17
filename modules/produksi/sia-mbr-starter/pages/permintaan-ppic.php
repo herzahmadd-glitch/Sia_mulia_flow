@@ -22,6 +22,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'alloc
         if (!$request || empty($request['id_barang_produksi'])) {
             throw new RuntimeException('Permintaan PPIC tidak ditemukan atau produk belum dipetakan.');
         }
+        // Permintaan yang SO-nya sudah dikirim tidak boleh menerima alokasi baru.
+        // Stok penjualan sudah dikurangi saat Surat Jalan berubah menjadi Dikirim.
+        $soState = $pdo->prepare("SELECT status FROM pd_sales_order WHERE no_so=? FOR UPDATE");
+        $soState->execute([$request['no_so']]);
+        $soStatus = $soState->fetchColumn();
+        $shipped = $pdo->prepare("SELECT 1 FROM pd_surat_jalan WHERE no_so=? AND status IN ('Dikirim','Diterima') LIMIT 1");
+        $shipped->execute([$request['no_so']]);
+        if (!in_array($soStatus, ['Disetujui', 'Pending'], true) || $shipped->fetchColumn()) {
+            throw new RuntimeException('SO sudah dikirim atau tidak lagi aktif. Alokasi produksi baru tidak diizinkan.');
+        }
         if (!in_array($request['status'], ['PERLU_PPIC', 'PERINTAH_DIBUAT'], true)) {
             throw new RuntimeException('Status permintaan ini tidak mengizinkan penambahan alokasi.');
         }
@@ -90,6 +100,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $request = $q->fetch(PDO::FETCH_ASSOC);
         if (!$request || $request['status'] !== 'PERLU_PPIC' || empty($request['id_barang_produksi'])) {
             throw new RuntimeException('Permintaan ini tidak lagi membutuhkan perintah produksi atau belum memiliki pemetaan.');
+        }
+        // Cegah pembuatan perintah dari antrean lama setelah barang SO dikirim.
+        $soState = $pdo->prepare("SELECT status FROM pd_sales_order WHERE no_so=? FOR UPDATE");
+        $soState->execute([$request['no_so']]);
+        $soStatus = $soState->fetchColumn();
+        $shipped = $pdo->prepare("SELECT 1 FROM pd_surat_jalan WHERE no_so=? AND status IN ('Dikirim','Diterima') LIMIT 1");
+        $shipped->execute([$request['no_so']]);
+        if (!in_array($soStatus, ['Disetujui', 'Pending'], true) || $shipped->fetchColumn()) {
+            throw new RuntimeException('SO sudah dikirim atau tidak lagi aktif. Perintah produksi baru tidak dapat dibuat.');
         }
         $product = $pdo->prepare("SELECT id_barang FROM pr_barang_jadi WHERE id_barang=? AND status_aktif IS TRUE");
         $product->execute([$request['id_barang_produksi']]);
