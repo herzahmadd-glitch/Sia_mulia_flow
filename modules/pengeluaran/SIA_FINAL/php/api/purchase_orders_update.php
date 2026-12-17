@@ -14,14 +14,13 @@ try {
     $poId = (int)($input['po_id'] ?? 0);
     $prId = (int)($input['pr_id'] ?? 0);
     $supplierId = (int)($input['supplier_id'] ?? 0);
-    $createdBy = (int)($input['created_by'] ?? 0);
     $orderDate = $input['order_date'] ?? '';
     $expectedDate = $input['expected_date'] ?? null;
     $tax = $input['tax_amount'] ?? null;
     $notes = trim($input['notes'] ?? '');
     $details = $input['details'] ?? [];
 
-    if (!$poId || !$prId || !$supplierId || !$createdBy || !$orderDate) {
+    if (!$poId || !$prId || !$supplierId || !$orderDate) {
         throw new InvalidArgumentException('Lengkapi seluruh informasi PO.');
     }
     if (!is_numeric($tax) || !is_finite((float)$tax) || (float)$tax < 0) {
@@ -88,12 +87,6 @@ try {
     if (!$stmt->fetch()) {
         throw new InvalidArgumentException('Pemasok tidak ditemukan atau tidak aktif.');
     }
-    $stmt = $pdo->prepare('SELECT employee_id FROM pg_employees WHERE employee_id = ? AND is_active = 1');
-    $stmt->execute([$createdBy]);
-    if (!$stmt->fetch()) {
-        throw new InvalidArgumentException('Karyawan pembuat PO tidak aktif atau tidak ditemukan.');
-    }
-
     $stmt = $pdo->prepare('SELECT prd.item_id, SUM(prd.quantity) AS requested_quantity, i.is_active FROM pg_purchase_requisition_details prd JOIN pg_items i ON i.item_id = prd.item_id WHERE prd.pr_id = ? GROUP BY prd.item_id, i.is_active');
     $stmt->execute([$prId]);
     $prItems = [];
