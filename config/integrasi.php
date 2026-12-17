@@ -10,19 +10,23 @@ function siaAjukanIntegrasi(PDO $pdo, string $kode, string $referensi, string $t
     if ($kode === '' || $referensi === '' || !$komponen) {
         throw new InvalidArgumentException('Data integrasi tidak lengkap.');
     }
-    $cek = $pdo->prepare("SELECT id_persetujuan_integrasi, status FROM ak_persetujuan_integrasi WHERE kode_peristiwa=? AND no_referensi=? LIMIT 1");
-    $cek->execute([$kode, $referensi]);
-    $lama = $cek->fetch(PDO::FETCH_ASSOC);
-    if ($lama) return (int)$lama['id_persetujuan_integrasi'];
-
     $json = json_encode(array_values($komponen), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-    // RETURNING adalah cara aman mengambil ID pada PostgreSQL/Supabase.
+    // Aman terhadap dua transaksi yang mengajukan dokumen yang sama secara bersamaan.
     $ins = $pdo->prepare("INSERT INTO ak_persetujuan_integrasi
         (kode_peristiwa,no_referensi,tanggal,keterangan,no_referensi_bank,komponen_json,status,id_user_pengaju)
-        VALUES (?,?,?,?,?,?,'Menunggu',?) RETURNING id_persetujuan_integrasi");
+        VALUES (?,?,?,?,?,?::jsonb,'Menunggu',?)
+        ON CONFLICT (kode_peristiwa,no_referensi) DO NOTHING
+        RETURNING id_persetujuan_integrasi");
     $ins->execute([$kode,$referensi,$tanggal,$keterangan,$refBank,$json,$idUser ?: null]);
-    $id = (int)$ins->fetchColumn();
+    $id = (int)($ins->fetchColumn() ?: 0);
+    if ($id <= 0) {
+        $cek = $pdo->prepare("SELECT id_persetujuan_integrasi FROM ak_persetujuan_integrasi
+            WHERE kode_peristiwa=? AND no_referensi=? LIMIT 1");
+        $cek->execute([$kode,$referensi]);
+        $id = (int)$cek->fetchColumn();
+    }
     if ($id <= 0) throw new RuntimeException('ID antrean persetujuan integrasi tidak berhasil dibuat.');
+
 
     // Beri notifikasi hanya kepada Manajer Keuangan & Akuntansi aktif.
     $notif = $pdo->prepare("INSERT INTO ak_notifikasi (id_user_penerima,judul,pesan,jenis,no_referensi)
