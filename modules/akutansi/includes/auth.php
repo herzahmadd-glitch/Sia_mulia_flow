@@ -34,9 +34,6 @@ function currentUser(): array
 function isFullAdmin(?array $user = null): bool
 {
     $user = $user ?? currentUser();
-    if (strtolower((string)($user['username'] ?? '')) === 'admin') {
-        return true;
-    }
     $akses = strtolower((string)($_SESSION['sia_user']['siklus_akses'] ?? ''));
     $parts = array_map('trim', explode(',', $akses));
     return in_array('semua', $parts, true) || in_array('*', $parts, true);
@@ -51,7 +48,7 @@ function akutansiAccess(PDO $pdo, int $userId, string $modul = 'Jurnal & Laporan
         'SELECT h.bisa_lihat, h.bisa_input, h.bisa_ubah, h.bisa_setujui
          FROM ak_hak_akses h
          INNER JOIN ak_pengguna p ON p.id_role = h.id_role
-         WHERE p.id_user = :id_user AND BINARY h.modul = BINARY :modul
+         WHERE p.id_user = :id_user AND LOWER(h.modul) = LOWER(:modul)
          LIMIT 1',
         ['id_user' => $userId, 'modul' => $modul]
     );
