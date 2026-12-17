@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $stmt = $pdo->prepare("
             INSERT INTO pr_pemeriksaan_mutu (no_perintah, tanggal_periksa, hasil, qty_lolos, qty_tidak_lolos, catatan, id_user_qc)
-            VALUES (:prd, CURDATE(), :hasil, :lolos, :gagal, :cat, :uid)
+            VALUES (:prd, CURRENT_DATE, :hasil, :lolos, :gagal, :cat, :uid)
         ");
         $stmt->execute([
             ':prd' => $noPerintah,
