@@ -1,4 +1,9 @@
 <?php
+// Daftarkan penyimpanan session PostgreSQL sebelum session_start().
+require_once __DIR__ . '/config/session.php';
+if (function_exists('sia_register_mysql_session_handler')) {
+    sia_register_mysql_session_handler();
+}
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
