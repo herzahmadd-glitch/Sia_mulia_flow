@@ -8,11 +8,9 @@ require_once __DIR__ . "/../config/database.php";
 
 try {
     $sql = "SELECT
-                employee_id,
-                employee_code AS id,
+                employee_id AS id,
                 employee_name AS name,
                 position_name AS role,
-                phone,
                 CASE
                     WHEN is_active = 1 THEN 'Aktif'
                     ELSE 'Nonaktif'
