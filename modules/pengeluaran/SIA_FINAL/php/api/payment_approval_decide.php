@@ -5,6 +5,12 @@ require_once __DIR__ . '/../../../../../config/guard.php';
 require_once __DIR__ . '/../config/database.php';
 header('Content-Type: application/json');
 try {
+    // Approval pembayaran hanya boleh diputuskan oleh akun manajer pusat.
+    $sessionRole = trim((string)($_SESSION['sia_user']['role'] ?? ''));
+    if (stripos($sessionRole, 'Manajer') === false) {
+        throw new RuntimeException('Hanya akun manajer yang dapat memutuskan pembayaran.');
+    }
+
     $input=json_decode(file_get_contents('php://input'),true);
     if(!is_array($input)) throw new InvalidArgumentException('Data approval tidak valid.');
     $paymentId=(int)($input['payment_id']??0); $approverId=(int)($input['approver_id']??0);
