@@ -4,6 +4,8 @@ require_once __DIR__ . '/../../../../config/guard.php';
 // Modul Penerimaan Barang Jadi (PR-3)
 $pdo = getPDO();
 $flash = flash();
+$activeUser = function_exists('currentUser') ? currentUser() : ($user ?? null);
+$activeUserId = (int) ($activeUser['id_user'] ?? 0);
 
 $orders = $pdo->query("
     SELECT pp.no_perintah, pp.id_barang, pp.qty_rencana, j.nama_produk, j.satuan
@@ -27,6 +29,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $noPbj       = trim($_POST['no_pbj'] ?? $autoNoPbj);
         $noPerintah  = trim($_POST['no_perintah'] ?? '');
         $qtyDiterima = filter_var($_POST['qty_diterima'] ?? null, FILTER_VALIDATE_INT);
+
+        if ($activeUserId <= 0) {
+            throw new RuntimeException('ID pengguna yang sedang login tidak ditemukan. Silakan keluar lalu masuk kembali.');
+        }
+        $userCheck = $pdo->prepare('SELECT id_user FROM ak_pengguna WHERE id_user = ? AND status_aktif = TRUE LIMIT 1');
+        $userCheck->execute([$activeUserId]);
+        if (!$userCheck->fetchColumn()) {
+            throw new RuntimeException('Akun yang sedang login tidak ditemukan atau tidak aktif pada tabel ak_pengguna. Masuk kembali menggunakan akun yang terdaftar.');
+        }
 
         if ($noPerintah === '') {
             throw new RuntimeException('Pilih nomor perintah produksi terlebih dahulu.');
@@ -89,13 +100,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $pdo->prepare("
-            INSERT INTO pr_penerimaan_barang_jadi (no_pbj, tanggal, no_perintah, id_barang, qty_diterima, status_persetujuan)
-            VALUES (:pbj, CURRENT_DATE, :prd, :brg, :qty, 'Menunggu')
+            INSERT INTO pr_penerimaan_barang_jadi
+                (no_pbj, tanggal, no_perintah, id_barang, qty_diterima, id_user_gudang, status_persetujuan)
+            VALUES (:pbj, CURRENT_DATE, :prd, :brg, :qty, :uid, 'Menunggu')
         ")->execute([
             ':pbj' => $noPbj,
             ':prd' => $noPerintah,
             ':brg' => $order['id_barang'],
-            ':qty' => $qtyDiterima
+            ':qty' => $qtyDiterima,
+            ':uid' => $activeUserId
         ]);
         if ($distributionRows) {
             $distributionInsert = $pdo->prepare("INSERT INTO sia_distribusi_pbj_alokasi (no_pbj,id_alokasi,qty_distribusi) VALUES (?,?,?)");
