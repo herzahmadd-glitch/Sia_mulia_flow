@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../../config/guard.php';
 $scriptDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
 $baseUrl = $scriptDir === '' ? '.' : $scriptDir;
 $cssHref = htmlspecialchars($baseUrl . '/css/style.css', ENT_QUOTES, 'UTF-8');
-$jsSrc = htmlspecialchars($baseUrl . '/js/app.js', ENT_QUOTES, 'UTF-8');
+$jsSrc = htmlspecialchars($baseUrl . '/js/app.js?v=20261219-2', ENT_QUOTES, 'UTF-8');
 $logoutHref = htmlspecialchars($baseUrl . '/../../../logout.php', ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
