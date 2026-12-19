@@ -21,7 +21,7 @@ if (!$access || (int)$access['bisa_input'] !== 1) {
 $activeManagerCount = (int)(fetchOne($pdo,
     "SELECT COUNT(*) AS jumlah FROM ak_pengguna p
      INNER JOIN ak_role r ON r.id_role = p.id_role
-     WHERE p.status_aktif = 1 AND BINARY r.nama_role = BINARY 'Manajer Keuangan & Akuntansi'"
+     WHERE LOWER(CAST(p.status_aktif AS TEXT)) IN ('1','t','true') AND r.nama_role = 'Manajer Keuangan & Akuntansi'"
 )['jumlah'] ?? 0);
 $error = '';
 $success = '';
@@ -46,12 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeManagerCount === 0) {
         if ($password !== $confirm) {
             throw new RuntimeException('Konfirmasi password tidak sama.');
         }
-        $duplicate = fetchOne($pdo, 'SELECT id_user FROM ak_pengguna WHERE BINARY username = BINARY :username LIMIT 1', ['username' => $username]);
+        $duplicate = fetchOne($pdo, 'SELECT id_user FROM ak_pengguna WHERE username = :username LIMIT 1', ['username' => $username]);
         if ($duplicate) {
             throw new RuntimeException('Username sudah digunakan. Pilih username lain.');
         }
         $managerRole = fetchOne($pdo,
-            "SELECT id_role FROM ak_role WHERE BINARY nama_role = BINARY 'Manajer Keuangan & Akuntansi' LIMIT 1"
+            "SELECT id_role FROM ak_role WHERE nama_role = 'Manajer Keuangan & Akuntansi' LIMIT 1"
         );
         if (!$managerRole) {
             throw new RuntimeException('Role Manajer Keuangan & Akuntansi tidak ditemukan pada tabel ak_role.');
