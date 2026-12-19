@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $reportId = (int)($_POST['id_laporan'] ?? 0);
             $report = fetchOne($pdo,
                 'SELECT id_laporan, status_validasi, id_user_penyusun
-                 FROM ak_laporan_siklus WHERE id_laporan = :id AND BINARY periode = BINARY :periode LIMIT 1',
+                 FROM ak_laporan_siklus WHERE id_laporan = :id AND periode = :periode LIMIT 1',
                 ['id' => $reportId, 'periode' => $postPeriod]
             );
             if (!$report) {
@@ -87,9 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($action === 'approve_report') {
                 $checkSummary = fetchOne($pdo,
                     "SELECT COUNT(*) AS total,
-                            SUM(CASE WHEN BINARY status = BINARY 'Lulus' THEN 0 ELSE 1 END) AS belum_lulus
+                            SUM(CASE WHEN status = 'Lulus' THEN 0 ELSE 1 END) AS belum_lulus
                      FROM ak_hasil_validasi_periode
-                     WHERE BINARY periode = BINARY :periode",
+                     WHERE periode = :periode",
                     ['periode' => $postPeriod]
                 );
                 if (!$checkSummary || (int)$checkSummary['total'] < 6 || (int)$checkSummary['belum_lulus'] > 0) {
@@ -138,14 +138,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $periodInfo = fetchOne($pdo,
-    'SELECT periode, status, tgl_kunci FROM ak_periode_akuntansi WHERE BINARY periode = BINARY :periode LIMIT 1',
+    'SELECT periode, status, tgl_kunci FROM ak_periode_akuntansi WHERE periode = :periode LIMIT 1',
     ['periode' => $period]
 );
 $checks = fetchAll($pdo,
     "SELECT kode_cek, judul, detail, status, dijalankan_at
      FROM ak_hasil_validasi_periode
-     WHERE BINARY periode = BINARY :periode
-     ORDER BY FIELD(kode_cek, 'DEBIT_KREDIT', 'MIN_2_BARIS', 'JURNAL_DRAFT', 'MUTASI_TANPA_JURNAL', 'ANTREAN_SINKRON', 'REKONSILIASI')",
+     WHERE periode = :periode
+     ORDER BY CASE kode_cek WHEN 'DEBIT_KREDIT' THEN 1 WHEN 'MIN_2_BARIS' THEN 2 WHEN 'JURNAL_DRAFT' THEN 3 WHEN 'MUTASI_TANPA_JURNAL' THEN 4 WHEN 'ANTREAN_SINKRON' THEN 5 WHEN 'REKONSILIASI' THEN 6 ELSE 99 END",
     ['periode' => $period]
 );
 $allChecksPassed = count($checks) === 6;
@@ -163,15 +163,15 @@ $reportRows = fetchAll($pdo,
      FROM ak_laporan_siklus l
      LEFT JOIN ak_pengguna p ON p.id_user = l.id_user_penyusun
      LEFT JOIN ak_pengguna v ON v.id_user = l.id_user_validator
-     WHERE BINARY l.jenis_laporan = BINARY 'Laporan Siklus'
-       AND BINARY l.periode = BINARY :periode
-     ORDER BY FIELD(l.siklus, 'Pendapatan', 'Pengeluaran', 'Produksi', 'Penggajian')",
+     WHERE l.jenis_laporan = 'Laporan Siklus'
+       AND l.periode = :periode
+     ORDER BY CASE l.siklus WHEN 'Pendapatan' THEN 1 WHEN 'Pengeluaran' THEN 2 WHEN 'Produksi' THEN 3 WHEN 'Penggajian' THEN 4 ELSE 99 END",
     ['periode' => $period]
 );
 $activeManagerCount = (int)(fetchOne($pdo,
     "SELECT COUNT(*) AS jumlah
      FROM ak_pengguna p INNER JOIN ak_role r ON r.id_role = p.id_role
-     WHERE p.status_aktif = 1 AND BINARY r.nama_role = BINARY 'Manajer Keuangan & Akuntansi'"
+     WHERE LOWER(CAST(p.status_aktif AS TEXT)) IN ('1','t','true') AND r.nama_role = 'Manajer Keuangan & Akuntansi'"
 )['jumlah'] ?? 0);
 $periodIsLocked = ($periodInfo['status'] ?? '') === 'Dikunci';
 $statusClass = static fn(string $status): string => match ($status) {
