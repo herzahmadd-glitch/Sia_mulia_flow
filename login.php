@@ -42,44 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Pilih siklus terlebih dahulu.';
     } else {
         try {
-        // PostgreSQL-compatible check; do not use MySQL SHOW COLUMNS / AFTER syntax.
-        $chkCol = $pdo->prepare(
-            "SELECT 1
-             FROM information_schema.columns
-             WHERE table_schema = current_schema()
-               AND table_name = 'ak_pengguna'
-               AND column_name = 'siklus_akses'
-             LIMIT 1"
-        );
-        $chkCol->execute();
-        if (!$chkCol->fetchColumn()) {
-            $pdo->exec("ALTER TABLE ak_pengguna ADD COLUMN IF NOT EXISTS siklus_akses VARCHAR(100) NOT NULL DEFAULT ''");
-        }
-        // Do not let future account inserts inherit unrestricted access.
-        // Existing explicit access values are not changed by ALTER COLUMN SET DEFAULT.
-        $pdo->exec("ALTER TABLE ak_pengguna ALTER COLUMN siklus_akses SET DEFAULT ''");
-        $seedAccounts = [
-            ['ppic',       'password', 'Produksi / PPIC',              9,  'produksi'],
-            ['gudang',     'password', 'Staff Gudang',                 7,  'produksi,pengeluaran,penerimaan'],
-            ['qc',         'password', 'Quality Control (QC)',         8,  'produksi,pengeluaran'],
-            ['purchasing', 'password', 'Staff Purchasing',             5,  'pengeluaran'],
-            ['penjualan',  'password', 'Staff Penjualan',              1,  'penerimaan'],
-            ['hr',         'password', 'HR / Payroll',                 11, 'penggajian'],
-            ['finance',    'password', 'Finance (Staff Akuntansi)',     13, 'produksi,pengeluaran,penerimaan,penggajian,akuntansi'],
-            ['manager',    'password', 'Manajer Keuangan & Akuntansi', 15, 'produksi,pengeluaran,penerimaan,penggajian,akuntansi'],
-            ['admin',      'admin123', 'Administrator Terpadu',        16, 'semua'],
-        ];
-        $stmtChk = $pdo->prepare("SELECT id_user FROM ak_pengguna WHERE username = ? LIMIT 1");
-        $stmtIns = $pdo->prepare("INSERT INTO ak_pengguna (id_user, username, password_hash, nama_lengkap, id_role, siklus_akses, status_aktif) VALUES (?, ?, ?, ?, ?, ?, 1)");
-        foreach ($seedAccounts as [$u, $pw, $nama, $rid, $akses]) {
-            $stmtChk->execute([$u]);
-            if (!$stmtChk->fetch()) {
-                $nextId = (int)$pdo->query("SELECT COALESCE(MAX(id_user), 0) + 1 FROM ak_pengguna")->fetchColumn();
-                $stmtIns->execute([$nextId, $u, password_hash($pw, PASSWORD_DEFAULT), $nama, $rid, $akses]);
-            }
-            // Akun yang sudah ada tidak ditimpa saat halaman login dibuka.
-            // Ini menjaga password, role, status, dan hak akses yang telah diubah admin. 
-        }
+        // Akun dan kolom akses dikelola melalui migrasi/admin, bukan dibuat ulang saat login.
         $stmt = $pdo->prepare("SELECT p.id_user, p.username, p.nama_lengkap, p.password_hash, p.siklus_akses,
                                             r.nama_role
                                      FROM ak_pengguna p
