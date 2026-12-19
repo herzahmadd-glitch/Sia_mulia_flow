@@ -649,6 +649,7 @@ if(page==="debt-report"){
 }
 
 if(renderVersion!==pageRenderVersion || current!==page) return;
+    if(renderVersion!==pageRenderVersion)return;
     el.innerHTML=page==="dashboard"?dashboard():tablePage(page);
     el.removeAttribute("aria-busy");
 
@@ -867,11 +868,11 @@ const requestDate=existing?existing.request_date:today;
         e.preventDefault();
 
         const form=e.target;
-        const details=[...document.querySelectorAll(".pr-item-row")].map(row=>({
-            item_id:row.querySelector(".pr-item").value,
-            quantity:row.querySelector(".pr-qty").value,
-            needed_date:row.querySelector(".pr-date").value
-        }));
+        const details=[...document.querySelectorAll("#prItems .pr-item-row")].map(row=>({
+            item_id:row.querySelector(".pr-item")?.value?.trim()||"",
+            quantity:row.querySelector(".pr-qty")?.value?.trim()||"",
+            needed_date:row.querySelector(".pr-date")?.value||""
+        })).filter(detail=>detail.item_id!==""&&detail.quantity!==""&&Number(detail.quantity)>0);
 
         if(details.some(d=>!d.item_id||!d.quantity||Number(d.quantity)<=0)){
             alert("Pastikan semua barang dan jumlah sudah diisi dengan benar.");
@@ -880,9 +881,9 @@ const requestDate=existing?existing.request_date:today;
 
         const payload={
     ...(existing?{pr_id:existing.pr_id}:{}),
-    pr_number:form.elements.pr_number.value,
-    request_date:form.elements.request_date.value,
-    requested_by:form.elements.requested_by.value,
+    pr_number:form.querySelector("[name=\"pr_number\"]")?.value?.trim()||"",
+    request_date:form.querySelector("[name=\"request_date\"]")?.value||"",
+    requested_by:form.querySelector("[name=\"requested_by\"]")?.value||"",
     department:form.elements.department.value,
     purpose:form.elements.purpose.value,
     details:details
