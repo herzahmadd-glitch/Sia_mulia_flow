@@ -9,6 +9,22 @@ require_once __DIR__ . '/../config/database.php';
 
 $pdo = getPDO();
 
+// Tampilkan pesan diagnostik yang terbaca jika query PostgreSQL gagal,
+// alih-alih membiarkan pengguna melihat halaman putih.
+set_exception_handler(static function (Throwable $error): void {
+    error_log('[Siklus Pendapatan] ' . $error->getMessage());
+    http_response_code(500);
+    $detail = htmlspecialchars($error->getMessage(), ENT_QUOTES, 'UTF-8');
+    echo '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+    echo '<title>Data belum dapat dimuat</title><body style="font-family:Arial,sans-serif;background:#f3f7f7;padding:32px;color:#173b3c">';
+    echo '<main style="max-width:760px;margin:8vh auto;background:#fff;padding:28px;border:1px solid #dce8e7;border-radius:14px">';
+    echo '<h2 style="margin-top:0">Halaman belum dapat dimuat</h2><p>Terjadi kendala saat membaca data Siklus Pendapatan. Detail teknis:</p>';
+    echo '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#fff4f4;color:#8b2525;padding:14px;border-radius:8px">' . $detail . '</pre>';
+    echo '<p>Silakan kembali ke menu sebelumnya dan coba lagi setelah perbaikan.</p><button onclick="history.back()" style="padding:10px 16px;border:0;border-radius:8px;background:#087e78;color:white">Kembali</button>';
+    echo '</main></body></html>';
+    exit;
+});
+
 $pesan = '';
 $jenisPesan = 'info';
 
@@ -163,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtRekening = $pdo->prepare("
                 SELECT id_rekening, nama_bank, no_rekening
                 FROM ak_rekening_bank
-                WHERE id_rekening = ? AND status_aktif = 1
+                WHERE id_rekening = ? AND LOWER(CAST(status_aktif AS TEXT)) IN ('1', 't', 'true')
                 LIMIT 1
             ");
             $stmtRekening->execute([$idRekening]);
@@ -646,7 +662,7 @@ $mutasiTersedia = $pdo->query("
 $daftarRekeningBank = $pdo->query("
     SELECT id_rekening, nama_bank, no_rekening, atas_nama
     FROM ak_rekening_bank
-    WHERE status_aktif = 1
+    WHERE LOWER(CAST(status_aktif AS TEXT)) IN ('1', 't', 'true')
     ORDER BY nama_bank, no_rekening
 ")->fetchAll(PDO::FETCH_ASSOC);
 
