@@ -648,10 +648,9 @@ if(page==="debt-report"){
     catch(error){console.error(error);toast("Gagal mengambil laporan hutang.");}
 }
 
-el.innerHTML=page==="dashboard"?dashboard():tablePage(current);
+if(renderVersion!==pageRenderVersion || current!==page) return;
+    el.innerHTML=page==="dashboard"?dashboard():tablePage(page);
     el.removeAttribute("aria-busy");
-    el.style.pointerEvents="";
-    el.style.opacity="";
 
     document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
 
