@@ -185,7 +185,7 @@ keys:["name","bank","number","owner","balance","status"],
 }
 };
 const defaultData={}; Object.keys(configs).forEach(k=>{defaultData[k]=configs[k].rows.map((r,i)=>Object.fromEntries(configs[k].keys.map((key,j)=>[key,r[j]??""])));});
-let data=loadData(), current="dashboard", editing=null;
+let data=loadData(), current="dashboard", editing=null, pageRenderVersion=0;
 function loadData(){try{const saved=localStorage.getItem("sia-mbr-data");return saved?JSON.parse(saved):structuredClone(defaultData)}catch(e){return JSON.parse(JSON.stringify(defaultData))}}
 function saveData(){localStorage.setItem("sia-mbr-data",JSON.stringify(data))}
 function rupiah(v){if(v===""||v==null)return "—";let n=Number(String(v).replace(/[^\d.-]/g,""));return Number.isFinite(n)?new Intl.NumberFormat("id-ID").format(n):v}
@@ -337,14 +337,14 @@ function rowHtml(c,r,i,actions,key){
     </div></td></tr>`;
 }
 async function renderPage(){
+    const page=current;
+    const renderVersion=++pageRenderVersion;
     // Paint the last available page immediately; refresh live data in the background.
     const el=document.getElementById("content");
-    el.innerHTML=current==="dashboard"?dashboard():tablePage(current);
+    el.innerHTML=page==="dashboard"?dashboard():tablePage(current);
     el.setAttribute("aria-busy","true");
-    el.style.pointerEvents="none";
-    el.style.opacity=".72";
 
-    if(current==="dashboard"){
+    if(page==="dashboard"){
         try{
             const endpoints=[
                 "php/api/purchase_requisitions.php",
@@ -369,7 +369,7 @@ async function renderPage(){
         }
     }
 
-    if(current==="employees"){
+    if(page==="employees"){
         try{
             const response=await fetch("php/api/employees.php");
             const result=await response.json();
@@ -384,7 +384,7 @@ async function renderPage(){
         }
     }
 
-    if(current==="suppliers"){
+    if(page==="suppliers"){
         try{
             const response=await fetch("php/api/suppliers.php");
             const result=await response.json();
@@ -400,7 +400,7 @@ async function renderPage(){
         }
     }
 
-    if(current==="customers"){
+    if(page==="customers"){
         try{
             const response=await fetch("php/api/customers.php");
             const result=await response.json();
@@ -416,7 +416,7 @@ async function renderPage(){
         }
     }
 
-    if(current==="items"){
+    if(page==="items"){
         try{
             const response=await fetch("php/api/items.php");
             const result=await response.json();
@@ -433,7 +433,7 @@ async function renderPage(){
     }
 
 
-    if(current==="banks"){
+    if(page==="banks"){
         try{
             const response=await fetch("php/api/banks.php");
             const result=await response.json();
@@ -460,7 +460,7 @@ async function renderPage(){
     }
 
     
-    if(current==="coa"){
+    if(page==="coa"){
         try{
             const response=await fetch("php/api/coa.php");
             const result=await response.json();
@@ -485,7 +485,7 @@ async function renderPage(){
             toast("Gagal mengambil data COA dari database.");
         }
     }
-        if(current==="purchase-requisition"){
+        if(page==="purchase-requisition"){
         try{
             const response=await fetch("php/api/purchase_requisitions.php");
             const result=await response.json();
@@ -530,7 +530,7 @@ data.items=itemResult.data;
             toast("Gagal mengambil data Purchase Requisition dari database.");
         }
     }
-    if(current==="purchase-order"){
+    if(page==="purchase-order"){
     try{
         const response=await fetch("php/api/purchase_orders.php");
         const result=await response.json();
@@ -558,7 +558,7 @@ data.items=itemResult.data;
         toast("Gagal mengambil data Purchase Order dari database.");
     }
 }
-if(current==="receiving"){
+if(page==="receiving"){
     try{
         const response=await fetch("php/api/goods_receipts.php");
         const result=await response.json();
@@ -586,7 +586,7 @@ if(current==="receiving"){
         toast("Gagal mengambil data Penerimaan Barang dari database.");
     }
 }
-if(current==="invoice"){
+if(page==="invoice"){
     try{
         const response=await fetch("php/api/supplier_invoices.php");
         const result=await response.json();
@@ -617,14 +617,14 @@ if(current==="invoice"){
         toast("Gagal mengambil data Faktur Pembelian dari database.");
     }
 }
-if(current==="matching"){
+if(page==="matching"){
     try{
         const response=await fetch("php/api/three_way_matchings.php"); const result=await response.json();
         if(!response.ok||!result.success) throw new Error(result.message||"API matching gagal");
         data.matching=result.data;
     }catch(error){console.error(error);toast("Gagal mengambil data Three-Way Matching.");}
 }
-if(current==="payment"||current==="approval"){
+if(page==="payment"||page==="approval"){
     try{
         const response=await fetch("php/api/payable_payments.php"); const result=await response.json();
         if(!response.ok||!result.success) throw new Error(result.message||"API pembayaran gagal");
@@ -639,16 +639,16 @@ if(current==="payment"||current==="approval"){
             });
     }catch(error){console.error(error);toast("Gagal mengambil data pembayaran.");}
 }
-if(current==="purchase-report"){
+if(page==="purchase-report"){
     try{const response=await fetch("php/api/purchase_report.php");const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||"API laporan pembelian gagal");data["purchase-report"]=result.data;}
     catch(error){console.error(error);toast("Gagal mengambil laporan pembelian.");}
 }
-if(current==="debt-report"){
+if(page==="debt-report"){
     try{const response=await fetch("php/api/debt_report.php");const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||"API laporan hutang gagal");data["debt-report"]=result.data;}
     catch(error){console.error(error);toast("Gagal mengambil laporan hutang.");}
 }
 
-el.innerHTML=current==="dashboard"?dashboard():tablePage(current);
+el.innerHTML=page==="dashboard"?dashboard():tablePage(current);
     el.removeAttribute("aria-busy");
     el.style.pointerEvents="";
     el.style.opacity="";
@@ -658,17 +658,17 @@ el.innerHTML=current==="dashboard"?dashboard():tablePage(current);
     let add=document.getElementById("addButton");
 
 if(add)add.onclick=()=>{
-    if(current==="purchase-requisition"){
+    if(page==="purchase-requisition"){
         openPurchaseRequisitionForm();
-    }else if(current==="purchase-order"){
+    }else if(page==="purchase-order"){
         openPurchaseOrderForm();
-    }else if(current==="receiving"){
+    }else if(page==="receiving"){
     openGoodsReceiptForm();
-}else if(current==="invoice"){
+}else if(page==="invoice"){
     openSupplierInvoiceForm();
-}else if(current==="matching"){
+}else if(page==="matching"){
     openThreeWayMatchingForm();
-}else if(current==="payment"){
+}else if(page==="payment"){
     openPaymentForm();
 }else{
     openForm(current);
@@ -687,11 +687,11 @@ if(add)add.onclick=()=>{
      b.onclick=()=>{
         const index=Number(b.dataset.detail);
 
-        if(current==="purchase-requisition"){
+        if(page==="purchase-requisition"){
             showPurchaseRequisitionDetail(index);
-        }else if(current==="purchase-order"){
+        }else if(page==="purchase-order"){
             showPurchaseOrderDetail(index);
-        }else if(current==="receiving"){
+        }else if(page==="receiving"){
             showGoodsReceiptDetail(index);
         }
     }
@@ -701,9 +701,9 @@ if(add)add.onclick=()=>{
     b.onclick=()=>{
         const index=Number(b.dataset.edit);
 
-        if(current==="purchase-requisition"){
+        if(page==="purchase-requisition"){
             openPurchaseRequisitionForm(index);
-        }else if(current==="purchase-order"){
+        }else if(page==="purchase-order"){
             openPurchaseOrderForm(index);
         }else{
             openForm(current,index);
