@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($source === '' || !ctype_digit($source) || $target === '' || !is_finite($factor) || $factor <= 0) {
                 throw new RuntimeException('Pilih item pembelian, bahan baku produksi, dan faktor konversi yang valid.');
             }
-            $q=$pdo->prepare('SELECT item_id FROM pg_items WHERE item_id=? AND LOWER(CAST(is_active AS TEXT)) IN ('1','t','true')'); $q->execute([(int)$source]);
+            $q=$pdo->prepare("SELECT item_id FROM pg_items WHERE item_id=? AND LOWER(CAST(is_active AS TEXT)) IN ('1','t','true')"); $q->execute([(int)$source]);
             if (!$q->fetchColumn()) throw new RuntimeException('Item pada Siklus Pengeluaran tidak ditemukan/aktif.');
             $q=$pdo->prepare('SELECT id_bahan FROM pr_bahan_baku WHERE id_bahan=? AND status_aktif = 1'); $q->execute([$target]);
             if (!$q->fetchColumn()) throw new RuntimeException('Bahan baku pada Siklus Produksi tidak ditemukan/aktif.');
