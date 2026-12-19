@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($source === '' || !ctype_digit($source) || $target === '' || !is_finite($factor) || $factor <= 0) {
                 throw new RuntimeException('Pilih item pembelian, bahan baku produksi, dan faktor konversi yang valid.');
             }
-            $q=$pdo->prepare('SELECT item_id FROM pg_items WHERE item_id=? AND is_active IS TRUE'); $q->execute([(int)$source]);
+            $q=$pdo->prepare('SELECT item_id FROM pg_items WHERE item_id=? AND LOWER(CAST(is_active AS TEXT)) IN ('1','t','true')'); $q->execute([(int)$source]);
             if (!$q->fetchColumn()) throw new RuntimeException('Item pada Siklus Pengeluaran tidak ditemukan/aktif.');
             $q=$pdo->prepare('SELECT id_bahan FROM pr_bahan_baku WHERE id_bahan=? AND status_aktif = 1'); $q->execute([$target]);
             if (!$q->fetchColumn()) throw new RuntimeException('Bahan baku pada Siklus Produksi tidak ditemukan/aktif.');
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: index.php?page=integrasi-persediaan'); exit;
 }
 
-$pgItems=$pdo->query("SELECT item_id,item_code,item_name,unit FROM pg_items WHERE is_active IS TRUE ORDER BY item_name")->fetchAll();
+$pgItems=$pdo->query("SELECT item_id,item_code,item_name,unit FROM pg_items WHERE LOWER(CAST(is_active AS TEXT)) IN ('1','t','true') ORDER BY item_name")->fetchAll();
 $prMaterials=$pdo->query("SELECT id_bahan,nama_bahan,satuan FROM pr_bahan_baku WHERE status_aktif = 1 ORDER BY nama_bahan")->fetchAll();
 $prProducts=$pdo->query("SELECT id_barang,nama_produk,varian,satuan FROM pr_barang_jadi WHERE status_aktif = 1 ORDER BY nama_produk")->fetchAll();
 $pdProducts=$pdo->query("SELECT kode_barang,nama_barang,satuan FROM pd_barang ORDER BY nama_barang")->fetchAll();
