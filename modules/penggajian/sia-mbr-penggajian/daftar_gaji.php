@@ -70,11 +70,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (!empty($_POST['ajukan_persetujuan'])) {
+        if ($id_dg <= 0 || !$dg) kembali($url, 'Buat daftar gaji terlebih dahulu.', 'danger');
         if (!val("SELECT COUNT(*) FROM pay_detail_gaji WHERE id_daftar_gaji=?", [$id_dg]))
             kembali($url, 'Belum ada rincian gaji. Klik Hitung Otomatis dulu.', 'danger');
-        q("UPDATE pay_daftar_gaji SET status='Menunggu Persetujuan', tanggal=CURRENT_DATE WHERE id_daftar_gaji=?", [$id_dg]);
-        q("DELETE FROM pay_persetujuan_gaji WHERE id_daftar_gaji=? AND jenis_dokumen='Daftar Gaji'", [$id_dg]);
-        q("INSERT INTO pay_persetujuan_gaji (id_daftar_gaji, jenis_dokumen, tanggal, status, catatan) VALUES (?, 'Daftar Gaji', CURRENT_DATE, 'Menunggu Persetujuan', '')", [$id_dg]);
+
+        // Simpan perubahan status dan antrean persetujuan secara atomik.
+        global $conn;
+        try {
+            $conn->beginTransaction();
+            $ubah = q("UPDATE pay_daftar_gaji
+                       SET status='Menunggu Persetujuan', tanggal=CURRENT_DATE
+                       WHERE id_daftar_gaji=? AND status IN ('Draft','Ditolak')", [$id_dg]);
+            if ($ubah->rowCount() !== 1) {
+                throw new RuntimeException('Status daftar gaji sudah berubah atau dokumen sudah pernah diajukan.');
+            }
+            q("DELETE FROM pay_persetujuan_gaji
+               WHERE id_daftar_gaji=? AND jenis_dokumen='Daftar Gaji'", [$id_dg]);
+            q("INSERT INTO pay_persetujuan_gaji
+               (id_daftar_gaji, jenis_dokumen, tanggal, status, catatan)
+               VALUES (?, 'Daftar Gaji', CURRENT_DATE, 'Menunggu Persetujuan', '')", [$id_dg]);
+            $conn->commit();
+        } catch (Throwable $e) {
+            if ($conn->inTransaction()) $conn->rollBack();
+            error_log('Pengajuan daftar gaji gagal: ' . $e->getMessage());
+            kembali($url, 'Pengajuan belum tersimpan: ' . $e->getMessage(), 'danger');
+        }
         kembali($url, 'Daftar gaji diajukan untuk persetujuan.');
     }
     kembali($url);
@@ -313,7 +333,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     desc: 'Mohon tunggu sebentar.'
                 });
             }
-            formAksi.submit();
+            if (typeof formAksi.requestSubmit === 'function') formAksi.requestSubmit(); else formAksi.submit();
         });
     }
 
@@ -330,7 +350,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         desc: 'Mohon tunggu sebentar.'
                     });
                 }
-                formAksi.submit();
+                if (typeof formAksi.requestSubmit === 'function') formAksi.requestSubmit(); else formAksi.submit();
             };
 
             if (typeof showSiaPopup === 'function') {
