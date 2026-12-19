@@ -107,7 +107,7 @@ function siaSinkronBiayaTklPayroll($idDaftarGaji) {
 
     // Cari operator produksi sebelum transaksi agar transaksi singkat.
     $operatorProduksi = (int)(val("SELECT id_user FROM pr_pengguna
-        WHERE status_aktif=1 AND (peran LIKE '%Akuntansi%' OR peran LIKE '%Akuntan%')
+        WHERE LOWER(CAST(status_aktif AS TEXT)) IN ('1','t','true') AND (peran LIKE '%Akuntansi%' OR peran LIKE '%Akuntan%')
         ORDER BY id_user LIMIT 1") ?? 0);
     if ($operatorProduksi <= 0) {
         return ['masuk' => 0, 'dilewati' => 0, 'alasan' => 'Akun Staff Akuntansi Produksi belum tersedia.'];
