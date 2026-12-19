@@ -188,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             // Satu unggahan per rekening-periode untuk mencegah mutasi yang sama masuk dua kali.
             $existingUpload = fetchOne($pdo,
-                'SELECT id_upload FROM ak_rekening_koran_upload WHERE id_rekening = :rekening AND BINARY periode = BINARY :periode LIMIT 1',
+                'SELECT id_upload FROM ak_rekening_koran_upload WHERE id_rekening = :rekening AND periode = :periode LIMIT 1',
                 ['rekening' => $postAccountId, 'periode' => $postPeriod]
             );
             if ($existingUpload) {
@@ -369,7 +369,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$result) {
                 $result = fetchOne($pdo,
                     'SELECT saldo_bank AS saldo_rekening_koran, saldo_buku, selisih, status
-                     FROM ak_rekonsiliasi_kas_bank WHERE id_rekening = :rekening AND BINARY periode = BINARY :periode',
+                     FROM ak_rekonsiliasi_kas_bank WHERE id_rekening = :rekening AND periode = :periode',
                     ['rekening' => $postAccountId, 'periode' => $postPeriod]
                 );
             }
@@ -394,7 +394,7 @@ $uploadHistory = [];
 if ($selectedBank) {
     $latestUpload = fetchOne($pdo,
         'SELECT id_upload, nama_berkas, jumlah_mutasi, saldo_akhir_bank, uploaded_at
-         FROM ak_rekening_koran_upload WHERE id_rekening = :rekening AND BINARY periode = BINARY :periode
+         FROM ak_rekening_koran_upload WHERE id_rekening = :rekening AND periode = :periode
          ORDER BY uploaded_at DESC, id_upload DESC LIMIT 1',
         ['rekening' => $accountId, 'periode' => $period]
     );
@@ -418,7 +418,7 @@ if ($selectedBank) {
     );
     $uploadHistory = fetchAll($pdo,
         'SELECT id_upload, nama_berkas, jumlah_mutasi, saldo_akhir_bank, uploaded_at
-         FROM ak_rekening_koran_upload WHERE id_rekening = :rekening AND BINARY periode = BINARY :periode
+         FROM ak_rekening_koran_upload WHERE id_rekening = :rekening AND periode = :periode
          ORDER BY uploaded_at DESC, id_upload DESC LIMIT 5',
         ['rekening' => $accountId, 'periode' => $period]
     );
