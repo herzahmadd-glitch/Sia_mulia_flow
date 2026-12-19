@@ -19,6 +19,7 @@ $hasMetodeBayar = (bool)$pdo->query("SELECT EXISTS (
       AND table_name = 'pd_penerimaan_kas'
       AND column_name = 'metode_bayar'
 )")->fetchColumn();
+$metodeBayarSelect = $hasMetodeBayar ? 'pk.metode_bayar' : "'Tunai'::text";
 
 // Tampilkan pesan diagnostik yang terbaca jika query PostgreSQL gagal,
 // alih-alih membiarkan pengguna melihat halaman putih.
@@ -476,7 +477,7 @@ $penerimaanBelumAlokasi = $pdo->query("
         pk.kode_pelanggan,
         p.nama_pelanggan,
         pk.jumlah,
-        'Tunai'::text AS metode_bayar,
+        {$metodeBayarSelect} AS metode_bayar,
         pk.referensi_bank,
         COALESCE(SUM(ap.jumlah_alokasi), 0) AS total_alokasi,
         pk.jumlah - COALESCE(SUM(ap.jumlah_alokasi), 0) AS sisa_kas
@@ -491,7 +492,6 @@ $penerimaanBelumAlokasi = $pdo->query("
         pk.kode_pelanggan,
         p.nama_pelanggan,
         pk.jumlah,
-        'Tunai'::text AS metode_bayar,
         pk.referensi_bank
     HAVING pk.jumlah - COALESCE(SUM(ap.jumlah_alokasi), 0) > 0
     ORDER BY pk.tanggal DESC, pk.no_bukti DESC
@@ -542,7 +542,7 @@ $riwayatPenerimaan = $pdo->query("
         pk.no_bukti,
         pk.tanggal,
         pk.jumlah,
-        'Tunai'::text AS metode_bayar,
+        {$metodeBayarSelect} AS metode_bayar,
         pk.id_rekening,
         pk.referensi_bank,
         pk.status_alokasi,
@@ -565,7 +565,6 @@ $riwayatPenerimaan = $pdo->query("
         pk.no_bukti,
         pk.tanggal,
         pk.jumlah,
-        'Tunai'::text AS metode_bayar,
         pk.id_rekening,
         pk.referensi_bank,
         pk.status_alokasi,
