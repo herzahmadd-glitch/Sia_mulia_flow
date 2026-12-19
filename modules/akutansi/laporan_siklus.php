@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $periodInfo = fetchOne($pdo,
-            'SELECT status FROM ak_periode_akuntansi WHERE BINARY periode = BINARY :periode LIMIT 1',
+            'SELECT status FROM ak_periode_akuntansi WHERE periode = :periode LIMIT 1',
             ['periode' => $postPeriod]
         );
         if ($periodInfo && $periodInfo['status'] === 'Dikunci') {
@@ -89,9 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     COALESCE(SUM(d.debit), 0) AS total_nilai
              FROM ak_jurnal_umum j
              INNER JOIN ak_detail_jurnal d ON d.no_jurnal = j.no_jurnal
-             WHERE BINARY j.periode = BINARY :periode
-               AND BINARY j.siklus = BINARY :siklus
-               AND BINARY j.status_posting = BINARY 'Posted'",
+             WHERE j.periode = :periode
+               AND j.siklus = :siklus
+               AND j.status_posting = 'Posted'",
             ['periode' => $postPeriod, 'siklus' => $cycle]
         );
         if (!$amountRow || (int)$amountRow['jumlah_jurnal'] === 0) {
@@ -101,9 +101,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $existing = fetchOne($pdo,
             "SELECT id_laporan, status_validasi, id_user_penyusun
              FROM ak_laporan_siklus
-             WHERE BINARY jenis_laporan = BINARY 'Laporan Siklus'
-               AND BINARY siklus = BINARY :siklus
-               AND BINARY periode = BINARY :periode
+             WHERE jenis_laporan = 'Laporan Siklus'
+               AND siklus = :siklus
+               AND periode = :periode
              LIMIT 1",
             ['siklus' => $cycle, 'periode' => $postPeriod]
         );
@@ -120,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "UPDATE ak_laporan_siklus
                  SET total_nilai = :nilai, status_validasi = 'Draft', catatan_koreksi = NULL,
                      tgl_validasi = NULL, id_user_validator = NULL
-                 WHERE id_laporan = :id AND BINARY periode = BINARY :periode"
+                 WHERE id_laporan = :id AND periode = :periode"
             );
             $stmt->execute(['nilai' => $amountRow['total_nilai'], 'id' => $existing['id_laporan'], 'periode' => $postPeriod]);
         } else {
@@ -154,7 +154,7 @@ $cycleSummaryRows = fetchAll($pdo,
     "SELECT siklus, SUM(jumlah_jurnal) AS jumlah_jurnal,
             COALESCE(SUM(nilai_transaksi), 0) AS nilai_transaksi
      FROM v_laporan_siklus_ringkas
-     WHERE BINARY periode >= BINARY :mulai AND BINARY periode <= BINARY :akhir
+     WHERE periode >= :mulai AND periode <= :akhir
      GROUP BY siklus",
     ['mulai' => $rangeStart, 'akhir' => $rangeEnd]
 );
@@ -172,9 +172,9 @@ if ($range === 'bulanan') {
          FROM ak_laporan_siklus l
          LEFT JOIN ak_pengguna p ON p.id_user = l.id_user_penyusun
          LEFT JOIN ak_pengguna v ON v.id_user = l.id_user_validator
-         WHERE BINARY l.jenis_laporan = BINARY 'Laporan Siklus'
-           AND BINARY l.periode = BINARY :periode
-         ORDER BY FIELD(l.siklus, 'Pendapatan', 'Pengeluaran', 'Produksi', 'Penggajian')",
+         WHERE l.jenis_laporan = 'Laporan Siklus'
+           AND l.periode = :periode
+         ORDER BY CASE l.siklus WHEN 'Pendapatan' THEN 1 WHEN 'Pengeluaran' THEN 2 WHEN 'Produksi' THEN 3 WHEN 'Penggajian' THEN 4 ELSE 99 END",
         ['periode' => $period]
     );
     foreach ($reportRows as $row) {
@@ -185,7 +185,7 @@ if ($range === 'bulanan') {
 $trialBalance = fetchAll($pdo,
     'SELECT kode_akun, nama_akun, debit, kredit
      FROM v_neraca_saldo
-     WHERE BINARY periode = BINARY :periode
+     WHERE periode = :periode
      ORDER BY kode_akun',
     ['periode' => $endPeriod]
 );
@@ -201,7 +201,7 @@ $currentProfitLoss = fetchOne($pdo,
             COALESCE(SUM(beban), 0) AS beban,
             COALESCE(SUM(laba_bersih), 0) AS laba_bersih
      FROM v_laba_rugi
-     WHERE BINARY periode >= BINARY :mulai AND BINARY periode <= BINARY :akhir',
+     WHERE periode >= :mulai AND periode <= :akhir',
     ['mulai' => $rangeStart, 'akhir' => $rangeEnd]
 ) ?? ['pendapatan' => 0, 'beban' => 0, 'laba_bersih' => 0];
 
@@ -216,12 +216,12 @@ $previousProfitLoss = fetchOne($pdo,
             COALESCE(SUM(beban), 0) AS beban,
             COALESCE(SUM(laba_bersih), 0) AS laba_bersih
      FROM v_laba_rugi
-     WHERE BINARY periode >= BINARY :mulai AND BINARY periode <= BINARY :akhir',
+     WHERE periode >= :mulai AND periode <= :akhir',
     ['mulai' => $previousStart, 'akhir' => $previousEnd]
 ) ?? ['pendapatan' => 0, 'beban' => 0, 'laba_bersih' => 0];
 
 $selectedPeriodStatus = fetchOne($pdo,
-    'SELECT status FROM ak_periode_akuntansi WHERE BINARY periode = BINARY :periode LIMIT 1',
+    'SELECT status FROM ak_periode_akuntansi WHERE periode = :periode LIMIT 1',
     ['periode' => $period]
 );
 $canPrepare = (int)$access['bisa_input'] === 1;
