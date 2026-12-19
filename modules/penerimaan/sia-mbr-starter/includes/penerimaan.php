@@ -466,7 +466,7 @@ $penerimaanBelumAlokasi = $pdo->query("
         pk.jumlah,
         pk.metode_bayar,
         pk.referensi_bank
-    HAVING sisa_kas > 0
+    HAVING pk.jumlah - COALESCE(SUM(ap.jumlah_alokasi), 0) > 0
     ORDER BY pk.tanggal DESC, pk.no_bukti DESC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -501,7 +501,7 @@ $invoiceBelumLunas = $pdo->query("
         i.jatuh_tempo,
         i.nilai,
         i.status_bayar
-    HAVING sisa_piutang > 0
+    HAVING i.nilai - COALESCE(SUM(ap.jumlah_alokasi), 0) > 0
     ORDER BY i.jatuh_tempo ASC, i.no_invoice ASC
 ")->fetchAll(PDO::FETCH_ASSOC);
 
@@ -583,7 +583,8 @@ $riwayatAlokasi = $pdo->query("
 $totalPenerimaanBulanIni = $pdo->query("
     SELECT COALESCE(SUM(jumlah), 0)
     FROM pd_penerimaan_kas
-    WHERE DATE_FORMAT(tanggal, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')
+    WHERE tanggal >= date_trunc('month', CURRENT_DATE)::date
+      AND tanggal < (date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')::date
 ")->fetchColumn();
 
 $totalBelumDialokasikan = $pdo->query("
