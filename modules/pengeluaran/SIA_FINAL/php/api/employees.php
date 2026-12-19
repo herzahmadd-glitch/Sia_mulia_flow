@@ -8,6 +8,7 @@ require_once __DIR__ . "/../config/database.php";
 
 try {
     $sql = "SELECT
+                employee_id,
                 employee_id AS id,
                 employee_name AS name,
                 position_name AS role,
