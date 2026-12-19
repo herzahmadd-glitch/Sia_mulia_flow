@@ -10,7 +10,7 @@ $activeUser = function_exists('currentUser') ? currentUser() : ($user ?? null);
 $products = $pdo->query("
     SELECT id_barang, nama_produk, varian, satuan
     FROM pr_barang_jadi
-    WHERE status_aktif IS TRUE
+    WHERE status_aktif = 1
     ORDER BY nama_produk ASC
 ")->fetchAll();
 
@@ -19,7 +19,7 @@ try {
     $boms = $pdo->query("
         SELECT id_bom, id_barang, versi, status_aktif
         FROM pr_bom
-        WHERE status_aktif IS TRUE
+        WHERE status_aktif = 1
         ORDER BY id_bom DESC
     ")->fetchAll();
 } catch (PDOException $e) {
@@ -68,13 +68,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Validasi & sinkronisasi pasangan (id_bom, id_barang) untuk memenuhi constraint fk_pp_bom_barang
             if ($idBom !== '') {
-                $cekBom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_bom = :bom AND id_barang = :brg AND status_aktif IS TRUE LIMIT 1");
+                $cekBom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_bom = :bom AND id_barang = :brg AND status_aktif = 1 LIMIT 1");
                 $cekBom->execute([':bom' => $idBom, ':brg' => $idBarang]);
                 if (!$cekBom->fetchColumn()) {
                     throw new RuntimeException('Versi BOM yang dipilih tidak sesuai dengan Produk Jadi tersebut.');
                 }
             } else {
-                $autoBom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang = :brg AND status_aktif IS TRUE LIMIT 1");
+                $autoBom = $pdo->prepare("SELECT id_bom FROM pr_bom WHERE id_barang = :brg AND status_aktif = 1 LIMIT 1");
                 $autoBom->execute([':brg' => $idBarang]);
                 $idBom = (string) $autoBom->fetchColumn();
 
