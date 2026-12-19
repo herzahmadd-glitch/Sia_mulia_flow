@@ -12,6 +12,14 @@ require_once __DIR__ . '/../../../../config/integrasi_siklus.php';
 
 $pdo = getPDO();
 
+// Deteksi kolom opsional agar halaman tetap kompatibel dengan database lama.
+$hasMetodeBayar = (bool)$pdo->query("SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'pd_penerimaan_kas'
+      AND column_name = 'metode_bayar'
+)")->fetchColumn();
+
 // Tampilkan pesan diagnostik yang terbaca jika query PostgreSQL gagal,
 // alih-alih membiarkan pengguna melihat halaman putih.
 set_exception_handler(static function (Throwable $error): void {
@@ -250,30 +258,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->beginTransaction();
 
-            $stmtInsert = $pdo->prepare("
-                INSERT INTO pd_penerimaan_kas (
-                    no_bukti,
-                    tanggal,
-                    kode_pelanggan,
-                    jumlah,
-                    metode_bayar,
-                    id_rekening,
-                    referensi_bank,
-                    dicatat_oleh
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ");
+            if (!$hasMetodeBayar && $metodeBayar !== 'Tunai') {
+                throw new RuntimeException('Database belum memiliki kolom metode_bayar. Jalankan migrasi PostgreSQL Siklus Pendapatan terlebih dahulu untuk menyimpan pembayaran transfer.');
+            }
 
-            $stmtInsert->execute([
-                $noBukti,
-                $tanggal,
-                $kodePelanggan,
-                $jumlah,
-                $metodeBayar,
-                $idRekening,
-                $referensiBank,
-                $operatorId
-            ]);
+            if ($hasMetodeBayar) {
+                $stmtInsert = $pdo->prepare("
+                    INSERT INTO pd_penerimaan_kas (
+                        no_bukti, tanggal, kode_pelanggan, jumlah, metode_bayar,
+                        id_rekening, referensi_bank, dicatat_oleh
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                $stmtInsert->execute([
+                    $noBukti, $tanggal, $kodePelanggan, $jumlah, $metodeBayar,
+                    $idRekening, $referensiBank, $operatorId
+                ]);
+            } else {
+                $stmtInsert = $pdo->prepare("
+                    INSERT INTO pd_penerimaan_kas (
+                        no_bukti, tanggal, kode_pelanggan, jumlah,
+                        id_rekening, referensi_bank, dicatat_oleh
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ");
+                $stmtInsert->execute([
+                    $noBukti, $tanggal, $kodePelanggan, $jumlah,
+                    $idRekening, $referensiBank, $operatorId
+                ]);
+            }
 
             // Akun debit mengikuti metode: tunai = 1101, transfer = akun rekening terpilih.
             // Kredit tetap ke Piutang Usaha (1201) melalui aturan PD-KAS.
@@ -465,7 +476,7 @@ $penerimaanBelumAlokasi = $pdo->query("
         pk.kode_pelanggan,
         p.nama_pelanggan,
         pk.jumlah,
-        pk.metode_bayar,
+        'Tunai'::text AS metode_bayar,
         pk.referensi_bank,
         COALESCE(SUM(ap.jumlah_alokasi), 0) AS total_alokasi,
         pk.jumlah - COALESCE(SUM(ap.jumlah_alokasi), 0) AS sisa_kas
@@ -480,7 +491,7 @@ $penerimaanBelumAlokasi = $pdo->query("
         pk.kode_pelanggan,
         p.nama_pelanggan,
         pk.jumlah,
-        pk.metode_bayar,
+        'Tunai'::text AS metode_bayar,
         pk.referensi_bank
     HAVING pk.jumlah - COALESCE(SUM(ap.jumlah_alokasi), 0) > 0
     ORDER BY pk.tanggal DESC, pk.no_bukti DESC
@@ -531,7 +542,7 @@ $riwayatPenerimaan = $pdo->query("
         pk.no_bukti,
         pk.tanggal,
         pk.jumlah,
-        pk.metode_bayar,
+        'Tunai'::text AS metode_bayar,
         pk.id_rekening,
         pk.referensi_bank,
         pk.status_alokasi,
@@ -554,7 +565,7 @@ $riwayatPenerimaan = $pdo->query("
         pk.no_bukti,
         pk.tanggal,
         pk.jumlah,
-        pk.metode_bayar,
+        'Tunai'::text AS metode_bayar,
         pk.id_rekening,
         pk.referensi_bank,
         pk.status_alokasi,
