@@ -18,19 +18,8 @@ if (!function_exists('sia_register_mysql_session_handler')) {
             return;
         }
 
-        // Ensure the session table exists before PHP calls read()/write().
-        // This is idempotent and preserves all existing session rows.
-        try {
-            $pdo->exec("CREATE TABLE IF NOT EXISTS public.sia_sessions (
-                id VARCHAR(128) PRIMARY KEY,
-                data BYTEA NOT NULL,
-                last_access BIGINT NOT NULL
-            )");
-            $pdo->exec("CREATE INDEX IF NOT EXISTS idx_sia_sessions_last_access ON public.sia_sessions (last_access)");
-        } catch (Throwable $e) {
-            error_log('MuliaFlow session table check failed: ' . $e->getMessage());
-            return;
-        }
+        // Tabel public.sia_sessions disiapkan melalui migrasi database.
+        // Hindari CREATE TABLE/INDEX pada setiap request serverless.
 
         $handler = new class($pdo) implements SessionHandlerInterface {
             private PDO $pdo;
