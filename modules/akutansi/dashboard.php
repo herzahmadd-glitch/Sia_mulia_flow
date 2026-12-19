@@ -17,7 +17,7 @@ $summary = fetchOne($pdo, 'SELECT * FROM v_ringkasan_dashboard WHERE periode = :
     'selisih_rekonsiliasi' => 0,
     'status_periode' => 'Belum dibuat',
 ];
-$statuses = fetchAll($pdo, 'SELECT siklus, status_siklus FROM v_status_siklus WHERE periode = :periode ORDER BY FIELD(siklus, \'Pendapatan\', \'Pengeluaran\', \'Produksi\', \'Penggajian\', \'Penutupan\')', ['periode' => $periode]);
+$statuses = fetchAll($pdo, "SELECT siklus, status_siklus FROM v_status_siklus WHERE periode = :periode ORDER BY CASE siklus WHEN 'Pendapatan' THEN 1 WHEN 'Pengeluaran' THEN 2 WHEN 'Produksi' THEN 3 WHEN 'Penggajian' THEN 4 WHEN 'Penutupan' THEN 5 ELSE 99 END", ['periode' => $periode]);
 $recentJournals = fetchAll($pdo,
     'SELECT no_jurnal, tanggal, siklus, keterangan, total_debit, status_posting
      FROM v_jurnal_umum_list WHERE periode = :periode ORDER BY tanggal DESC, no_jurnal DESC LIMIT 5',
