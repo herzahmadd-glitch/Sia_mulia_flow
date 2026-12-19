@@ -303,7 +303,7 @@ $pbList = $pdo->query("
     JOIN pr_perintah_produksi pp ON pp.no_perintah = pb.no_perintah
     JOIN pr_barang_jadi j ON j.id_barang = pp.id_barang
     LEFT JOIN pg_purchase_requisitions pr
-      ON LOCATE(CONCAT('Referensi PB: ', pb.no_pb, ';'), pr.purpose) > 0
+      ON strpos(COALESCE(pr.purpose, ''), CONCAT('Referensi PB: ', pb.no_pb, ';')) > 0
     ORDER BY pb.tanggal DESC, pb.no_pb DESC
 ")->fetchAll();
 
