@@ -190,3 +190,42 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+<script>
+/* Warm up internal pages before the user clicks, without delaying the current page. */
+(function () {
+    const warmed = new Set();
+    const maxWarmups = 10;
+
+    function warmLink(event) {
+        const link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+        if (!link || link.hasAttribute('download') || link.target === '_blank') return;
+        if (link.dataset.noPrefetch !== undefined) return;
+
+        const raw = link.getAttribute('href') || '';
+        if (!raw || raw[0] === '#' || /^(mailto:|tel:|javascript:)/i.test(raw) || /logout|signout/i.test(raw)) return;
+
+        let url;
+        try { url = new URL(link.href, window.location.href); } catch (_) { return; }
+        if (url.origin !== window.location.origin || url.href === window.location.href) return;
+        if (warmed.has(url.href) || warmed.size >= maxWarmups) return;
+
+        warmed.add(url.href);
+        fetch(url.href, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'force-cache',
+            priority: 'low'
+        }).then(function (response) {
+            if (response.ok) return response.arrayBuffer();
+            throw new Error('Prefetch skipped');
+        }).catch(function () {
+            warmed.delete(url.href);
+        });
+    }
+
+    document.addEventListener('pointerover', warmLink, { passive: true });
+    document.addEventListener('pointerdown', warmLink, { passive: true });
+    document.addEventListener('touchstart', warmLink, { passive: true });
+    document.addEventListener('focusin', warmLink);
+})();
+</script>
