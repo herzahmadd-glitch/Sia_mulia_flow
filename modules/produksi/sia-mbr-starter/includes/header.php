@@ -247,7 +247,9 @@ document.addEventListener('click', function(e) {
         fetchPageHtml(fullUrl).catch(() => {});
     }
     document.addEventListener('touchstart', handlePrefetch, { passive: true });
-    document.addEventListener('mouseover', handlePrefetch);
+    document.addEventListener('pointerover', handlePrefetch, { passive: true });
+    document.addEventListener('pointerdown', handlePrefetch, { passive: true });
+    document.addEventListener('focusin', handlePrefetch);
 
     // Intercept klik menu agar pindah halaman tanpa reload layar penuh
     document.addEventListener('click', function(e) {
