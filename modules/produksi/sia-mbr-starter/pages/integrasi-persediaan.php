@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $q=$pdo->prepare('SELECT item_id FROM pg_items WHERE item_id=? AND is_active IS TRUE'); $q->execute([(int)$source]);
             if (!$q->fetchColumn()) throw new RuntimeException('Item pada Siklus Pengeluaran tidak ditemukan/aktif.');
-            $q=$pdo->prepare('SELECT id_bahan FROM pr_bahan_baku WHERE id_bahan=? AND status_aktif IS TRUE'); $q->execute([$target]);
+            $q=$pdo->prepare('SELECT id_bahan FROM pr_bahan_baku WHERE id_bahan=? AND status_aktif = 1'); $q->execute([$target]);
             if (!$q->fetchColumn()) throw new RuntimeException('Bahan baku pada Siklus Produksi tidak ditemukan/aktif.');
             $q=$pdo->prepare("INSERT INTO sia_pemetaan_persediaan (jenis_integrasi,id_sumber,id_tujuan,faktor_konversi,aktif) VALUES ('PEMBELIAN_KE_PRODUKSI',?,?,?,1) ON CONFLICT (jenis_integrasi,id_sumber) DO UPDATE SET id_tujuan=EXCLUDED.id_tujuan, faktor_konversi=EXCLUDED.faktor_konversi, aktif=TRUE");
             $q->execute([$source,$target,$factor]);
@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $target=trim((string)($_POST['pd_product_code'] ?? ''));
             $factor=(float)($_POST['factor'] ?? 0);
             if ($source==='' || $target==='' || !is_finite($factor) || $factor<=0) throw new RuntimeException('Pilih produk Produksi, barang Pendapatan, dan faktor konversi yang valid.');
-            $q=$pdo->prepare('SELECT id_barang FROM pr_barang_jadi WHERE id_barang=? AND status_aktif IS TRUE'); $q->execute([$source]);
+            $q=$pdo->prepare('SELECT id_barang FROM pr_barang_jadi WHERE id_barang=? AND status_aktif = 1'); $q->execute([$source]);
             if (!$q->fetchColumn()) throw new RuntimeException('Produk pada Siklus Produksi tidak ditemukan/aktif.');
             $q=$pdo->prepare('SELECT kode_barang FROM pd_barang WHERE kode_barang=?'); $q->execute([$target]);
             if (!$q->fetchColumn()) throw new RuntimeException('Barang pada Siklus Pendapatan tidak ditemukan.');
@@ -48,8 +48,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $pgItems=$pdo->query("SELECT item_id,item_code,item_name,unit FROM pg_items WHERE is_active IS TRUE ORDER BY item_name")->fetchAll();
-$prMaterials=$pdo->query("SELECT id_bahan,nama_bahan,satuan FROM pr_bahan_baku WHERE status_aktif IS TRUE ORDER BY nama_bahan")->fetchAll();
-$prProducts=$pdo->query("SELECT id_barang,nama_produk,varian,satuan FROM pr_barang_jadi WHERE status_aktif IS TRUE ORDER BY nama_produk")->fetchAll();
+$prMaterials=$pdo->query("SELECT id_bahan,nama_bahan,satuan FROM pr_bahan_baku WHERE status_aktif = 1 ORDER BY nama_bahan")->fetchAll();
+$prProducts=$pdo->query("SELECT id_barang,nama_produk,varian,satuan FROM pr_barang_jadi WHERE status_aktif = 1 ORDER BY nama_produk")->fetchAll();
 $pdProducts=$pdo->query("SELECT kode_barang,nama_barang,satuan FROM pd_barang ORDER BY nama_barang")->fetchAll();
 $maps=$pdo->query("SELECT * FROM sia_pemetaan_persediaan ORDER BY aktif DESC,jenis_integrasi,id_sumber")->fetchAll();
 $pgById=[]; foreach($pgItems as $r) $pgById[(string)$r['item_id']]=$r;
