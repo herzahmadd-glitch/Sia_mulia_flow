@@ -337,6 +337,13 @@ function rowHtml(c,r,i,actions,key){
     </div></td></tr>`;
 }
 async function renderPage(){
+    // Paint the last available page immediately; refresh live data in the background.
+    const el=document.getElementById("content");
+    el.innerHTML=current==="dashboard"?dashboard():tablePage(current);
+    el.setAttribute("aria-busy","true");
+    el.style.pointerEvents="none";
+    el.style.opacity=".72";
+
     if(current==="dashboard"){
         try{
             const endpoints=[
@@ -641,8 +648,10 @@ if(current==="debt-report"){
     catch(error){console.error(error);toast("Gagal mengambil laporan hutang.");}
 }
 
-const el=document.getElementById("content");
-    el.innerHTML=current==="dashboard"?dashboard():tablePage(current);
+el.innerHTML=current==="dashboard"?dashboard():tablePage(current);
+    el.removeAttribute("aria-busy");
+    el.style.pointerEvents="";
+    el.style.opacity="";
 
     document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
 
