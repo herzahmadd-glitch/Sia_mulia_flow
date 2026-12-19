@@ -14,7 +14,6 @@ $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
 
 // Remove all authentication state before sending the browser to the login page.
-$_SESSION = [];
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_unset();
     session_destroy();
@@ -38,10 +37,6 @@ foreach ([true, false] as $secure) {
         'samesite' => 'Lax',
     ]);
 }
-
-// Also expire legacy/default-path variants used by older deployments.
-setcookie('sia_auth', '', time() - 86400, '/');
-setcookie(session_name(), '', time() - 86400, '/');
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
