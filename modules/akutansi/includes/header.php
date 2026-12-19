@@ -78,10 +78,10 @@ $navIcons = [
         </header>
         <main class="page-content">
 <script>
-/* Warm up internal pages before the user clicks, without delaying the current page. */
+/* Native document prefetch lets the browser reuse a warmed page on navigation. */
 (function () {
     const warmed = new Set();
-    const maxWarmups = 10;
+    const maxWarmups = 8;
 
     function warmLink(event) {
         const link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
@@ -96,18 +96,12 @@ $navIcons = [
         if (url.origin !== window.location.origin || url.href === window.location.href) return;
         if (warmed.has(url.href) || warmed.size >= maxWarmups) return;
 
+        const hint = document.createElement('link');
+        hint.rel = 'prefetch';
+        hint.as = 'document';
+        hint.href = url.href;
+        document.head.appendChild(hint);
         warmed.add(url.href);
-        fetch(url.href, {
-            method: 'GET',
-            credentials: 'same-origin',
-            cache: 'force-cache',
-            priority: 'low'
-        }).then(function (response) {
-            if (response.ok) return response.arrayBuffer();
-            throw new Error('Prefetch skipped');
-        }).catch(function () {
-            warmed.delete(url.href);
-        });
     }
 
     document.addEventListener('pointerover', warmLink, { passive: true });
