@@ -97,49 +97,50 @@ $latestOrders = [];
 $pendingActions = [];
 $customers = [];
 
-try {
-    $pdo = getPDO();
+if ($page === 'dashboard') {
+    try {
+        $pdo = getPDO();
 
-    // Pesanan yang belum selesai dan belum ditolak.
-    $stats['orders'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM pd_sales_order WHERE status NOT IN ('Selesai', 'Ditolak')"
-    )->fetchColumn();
+        // Pesanan yang belum selesai dan belum ditolak.
+        $stats['orders'] = (int) $pdo->query(
+            "SELECT COUNT(*) FROM pd_sales_order WHERE status NOT IN ('Selesai', 'Ditolak')"
+        )->fetchColumn();
 
-    // Invoice yang masih memiliki tagihan.
-    $stats['unpaid'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM pd_invoice WHERE status_bayar <> 'Lunas'"
-    )->fetchColumn();
+        // Invoice yang masih memiliki tagihan.
+        $stats['unpaid'] = (int) $pdo->query(
+            "SELECT COUNT(*) FROM pd_invoice WHERE status_bayar <> 'Lunas'"
+        )->fetchColumn();
 
-    // Penerimaan kas yang belum dialokasikan ke pd_invoice.
-    $stats['unallocated'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM pd_penerimaan_kas WHERE status_alokasi = 'Belum dialokasikan'"
-    )->fetchColumn();
+        // Penerimaan kas yang belum dialokasikan ke pd_invoice.
+        $stats['unallocated'] = (int) $pdo->query(
+            "SELECT COUNT(*) FROM pd_penerimaan_kas WHERE status_alokasi = 'Belum dialokasikan'"
+        )->fetchColumn();
 
-    // Pengajuan yang menunggu keputusan.
-    $stats['approvals'] = (int) $pdo->query(
-        "SELECT COUNT(*) FROM pd_persetujuan WHERE status = 'Menunggu'"
-    )->fetchColumn();
+        // Pengajuan yang menunggu keputusan.
+        $stats['approvals'] = (int) $pdo->query(
+            "SELECT COUNT(*) FROM pd_persetujuan WHERE status = 'Menunggu'"
+        )->fetchColumn();
 
-    $latestOrders = $pdo->query(
-        "SELECT so.no_so, so.tanggal, p.nama_pelanggan, so.total_bruto, so.status
-         FROM pd_sales_order AS so
-         INNER JOIN pd_pelanggan AS p ON p.kode_pelanggan = so.kode_pelanggan
-         ORDER BY so.tanggal DESC, so.no_so DESC
-         LIMIT 5"
-    )->fetchAll(PDO::FETCH_ASSOC);
+        $latestOrders = $pdo->query(
+            "SELECT so.no_so, so.tanggal, p.nama_pelanggan, so.total_bruto, so.status
+             FROM pd_sales_order AS so
+             INNER JOIN pd_pelanggan AS p ON p.kode_pelanggan = so.kode_pelanggan
+             ORDER BY so.tanggal DESC, so.no_so DESC
+             LIMIT 5"
+        )->fetchAll(PDO::FETCH_ASSOC);
 
-    $pendingActions = $pdo->query(
-        "SELECT jenis, COALESCE(no_so, kode_diskon, '-') AS nomor, status
-         FROM pd_persetujuan
-         WHERE status = 'Menunggu'
-         ORDER BY id_persetujuan DESC
-         LIMIT 5"
-    )->fetchAll(PDO::FETCH_ASSOC);
-
-} catch (PDOException $exception) {
-    $databaseError = $exception->getMessage();
+        $pendingActions = $pdo->query(
+            "SELECT jenis, COALESCE(no_so, kode_diskon, '-') AS nomor, status
+             FROM pd_persetujuan
+             WHERE status = 'Menunggu'
+             ORDER BY id_persetujuan DESC
+             LIMIT 5"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $exception) {
+        $databaseError = $exception->getMessage();
+    }
 }
-// Mengambil data pelanggan dari database.
+
 if ($page === 'master-pelanggan') {
     try {
         $customers = getPDO()->query(
